@@ -1,5 +1,7 @@
 # Instructor notes (spoilers)
 
+Notebooks 01-04 correspond to Parts 1-4 below. Solutions can also be printed with `fl.reveal(1)` / `fl.reveal(3)`.
+
 ## Part 1 - solution
 A = flow+dijet, B = isotropic, C = flow, D = isotropic+dijet (flow: v2 = 0.06; dijets: 20 % of particles in 5+5 clusters; M = 300, 4000 events).
 Typical printout (my run): 

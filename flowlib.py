@@ -335,3 +335,82 @@ def blastwave_particles(n=400_000, T=0.15, rho0=0.8, rho2=0.15, seed=2):
         y = 0.5 * np.log((El + pz) / (El - pz)); sel = np.abs(y) < 0.5
         out[name] = (np.hypot(pxl, pyl)[sel], np.arctan2(pyl, pxl)[sel])
     return out
+
+
+# =====================================================================================
+#  Ready-made plots used by notebooks 2 and 4 (students only change the settings)
+# =====================================================================================
+def explore(v2=0.10, v3=0.05, v4=0.0, mult=1000, nonflow="none", frac_nf=0.15, fluct=0.0,
+            nev=1000, nmax=4, seed=1):
+    """Generate events with the given settings and plot: one event + Fourier decomposition, the average over
+    events, the Delta-phi distribution of pairs with a Fourier fit, and fitted V_n vs input v_n^2."""
+    events = make_sample(nev, mult, v2, v3, v4, nonflow, frac_nf, fluct, seed=seed)
+    fig, ax = plt.subplots(1, 4, figsize=(17, 3.5))
+    x = np.linspace(-np.pi, np.pi, 300)
+
+    phi = events[0]; N = phi.size
+    ax[0].hist(phi, 24, range=(-np.pi, np.pi), histtype="step", lw=1.5)
+    co = event_fourier(phi, nmax)
+    ax[0].plot(x, N / 24 * (1 + 2 * sum(v * np.cos((n + 1) * (x - p)) for n, (v, p) in enumerate(co))), "k--", lw=1)
+    ax[0].set_title(f"one event (N={N})", fontsize=9); ax[0].set_xlabel(r"$\varphi$")
+
+    ax[1].hist(np.concatenate(events), 24, range=(-np.pi, np.pi), histtype="step", lw=1.5, color="C3")
+    ax[1].set_ylim(0); ax[1].set_title(f"sum of {nev} events", fontsize=9); ax[1].set_xlabel(r"$\varphi$")
+
+    V, dV = plot_dphi(events, "pairs", nmax=nmax, ax=ax[2])
+
+    vin = np.array([0, v2, v3, v4, 0, 0][:nmax]) ** 2
+    ns = np.arange(1, nmax + 1)
+    ax[3].bar(ns - 0.2, vin, 0.4, label=r"input $v_n^2$")
+    ax[3].bar(ns + 0.2, V[:nmax], 0.4, yerr=dV[:nmax], label=r"fit $V_{n\Delta}$")
+    ax[3].set_xticks(ns); ax[3].set_xlabel("n"); ax[3].legend(fontsize=8)
+    plt.tight_layout(); plt.show()
+
+    print(" n   input v_n   input v_n^2   fitted V_n(Dphi)      sqrt(V_n) = v_n{2}")
+    for n in ns:
+        vi = [0, v2, v3, v4][n - 1] if n <= 4 else 0
+        s = f"{np.sqrt(V[n - 1]):.4f}" if V[n - 1] > 0 else "  n/a "
+        print(f" {n}    {vi:6.3f}     {vi ** 2:9.5f}     {V[n - 1]:9.5f} +- {dV[n - 1]:.5f}      {s}")
+    return events
+
+
+PT_EDGES = np.array([0.2, 0.5, 1.0, 1.5, 2.0])          # pT intervals for the integrated v2
+_FINE = np.linspace(0.0, 2.0, 21)                       # bins for spectra
+_FINE_V = np.linspace(0.2, 2.0, 19)                     # bins for v2(pT)
+
+
+def study(P, P_ref=None, title=""):
+    """Spectra, v2(pT) and v2 integrated in pT intervals for P = {species: (pT, phi)}.
+    P_ref (dotted lines) is an optional reference, e.g. the same particles without radial flow."""
+    mid, mid_v = 0.5 * (_FINE[1:] + _FINE[:-1]), 0.5 * (_FINE_V[1:] + _FINE_V[:-1])
+    fig, ax = plt.subplots(1, 3, figsize=(16, 3.8))
+    for name, (pt, phi) in P.items():
+        c = COLORS[name]
+        h, _ = np.histogram(pt, _FINE, density=True)
+        ax[0].semilogy(mid, h, "-", color=c, label=name)
+        v, e = v2_in_bins(pt, phi, _FINE_V)
+        ax[1].errorbar(mid_v, v, e, fmt="o-", ms=3, color=c, label=name)
+        if P_ref is not None:
+            pt0, phi0 = P_ref[name]
+            ax[0].semilogy(mid, np.histogram(pt0, _FINE, density=True)[0], ":", color=c)
+            ax[1].plot(mid_v, v2_in_bins(pt0, phi0, _FINE_V)[0], ":", color=c)
+    ax[0].set_xlabel(r"$p_T$ [GeV/c]"); ax[0].set_ylabel(r"normalised $dN/dp_T$"); ax[0].legend()
+    ax[1].set_xlabel(r"$p_T$ [GeV/c]"); ax[1].set_ylabel(r"$v_2(p_T)$"); ax[1].legend()
+    w = 0.25
+    for k, (name, (pt, phi)) in enumerate(P.items()):
+        v, e = v2_in_bins(pt, phi, PT_EDGES)
+        ax[2].bar(np.arange(4) + (k - 1) * w, v, w, yerr=e, color=COLORS[name], label=name)
+    ax[2].set_xticks(range(4)); ax[2].set_xticklabels([f"{a}-{b}" for a, b in zip(PT_EDGES[:-1], PT_EDGES[1:])])
+    ax[2].set_xlabel(r"$p_T$ interval [GeV/c]"); ax[2].set_ylabel(r"$v_2$ integrated in interval")
+    if title:
+        fig.suptitle(title)
+    plt.tight_layout(); plt.show()
+
+    print(f"{'':8s} <pT>   |" + "".join(f" v2 {a}-{b}  " for a, b in zip(PT_EDGES[:-1], PT_EDGES[1:])))
+    for label, Q in (("this setting", P), ("reference (dotted)", P_ref)):
+        if Q is None:
+            continue
+        print(label)
+        for name, (pt, phi) in Q.items():
+            v, _ = v2_in_bins(pt, phi, PT_EDGES)
+            print(f"  {name:7s} {pt.mean():.3f}  |" + "".join(f"   {x:6.3f}   " for x in v))
