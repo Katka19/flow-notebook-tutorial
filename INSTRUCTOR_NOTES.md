@@ -1,29 +1,41 @@
 # Instructor notes (spoilers)
 
-Notebooks 00-04 correspond to Exercises 0-4. Solutions of the unknown samples can also be printed with `fl.reveal(1)` / `fl.reveal(3)`.
+Notebooks 00-04 correspond to Exercises 0-4 (01b is an alternative version of 01, keep only one of them for students). Solutions of the unknown samples can also be printed with `fl.reveal(1)` / `fl.reveal(3)`.
 
 ## Toy model (Exercises 0-3)
-* About 10000 particles per event (Poisson), 500 events per sample. Flow, when present, is v2 = 0.1, with a random Psi_n per event.
-* Dijet non-flow: 30 % of the particles are in back-to-back dijets of 25 + 25 particles; Gaussian width in phi 0.05 rad (near side),
-  0.08 rad (away side). Deliberately exaggerated so that it is visible at M = 10000.
-* **The jet axes follow the same flow distribution as the bulk** (jets "flow" too). Therefore non-flow is always *added* on top of
-  the flow: v2{2}^2 ~ v2^2 + delta_2 with delta_2 ~ f (2k-1)/M > 0 (f = fraction in jets, k = particles per jet).
-  The previous version emitted the jet particles isotropically, which *diluted* the flow by (1-f); at large M the dilution won over
-  the 1/M non-flow term and v2{2} came out *below* the input - that was the "flow+dijet gives smaller v2" effect.
+* Multiplicity Poisson around M; 500 events per sample (1000 in Exercise 3). Flow, when present, is v2 = 0.1.
+  M = 10000 in Exercises 0 and 2 (default), M = 1000 in Exercise 1 (500 in 01b), M = 500 / 2600 / 10000 in Exercise 3.
+* **Event planes are "stratified"**: over a sample, Psi_n is spread evenly over [0, 2pi/n) (random order). With purely random
+  Psi_n the summed phi distribution keeps a residual cos(n phi) modulation of relative size ~ 2 v_n / sqrt(N_events)
+  (~1 % for 500 events: a finite-statistics effect, visible when zooming in). The stratification removes it; within an event
+  nothing changes. Worth mentioning if a student asks why the summed distribution is so perfectly flat.
+* Dijet non-flow: a fraction FRAC_NF of the particles (30 %) is in back-to-back dijets, Gaussian width in phi 0.25 rad (near side) and
+  0.45 rad (away side); 10 + 10 particles per dijet by default (Exercise 2), 15 + 15 in Exercise 1. Exaggerated w.r.t. real minijets.
+* Jet axis, two options (`jet_axis=` in `make_sample` / `explore`):
+  * `"flow"` (default; Exercises 1, 2): the jet axes follow the flow pattern, with v2 (and v4) enhanced to compensate the Gaussian
+    smearing, so that the jet particles have the same single-particle v2 as the bulk. Non-flow is then purely *added*:
+    v2{2}^2 = v2^2 + delta_2 with delta_2 ~ f (2k-1) <cos 2 Dphi>_jet / M > 0.
+  * `"random"` (01b): isotropic jet axes. The jet particles do not flow and dilute v2 by (1-f):
+    v2{2}^2 ~ (1-f)^2 v2^2 + delta_2. At large M the dilution wins and v2{2} < input. With f = 0.3, 15+15 jets:
+    v2{2} ~ 0.10 at M = 1000, ~0.125 at M = 500 - but at M = 500 the single-event cosine is hard to see.
 * v_n{2} is computed from Q-vectors over all pairs; if the cumulant is less than 2 sigma above zero, 0 is printed.
-* The Delta-phi axis runs from -pi/2 to 3pi/2.
+* The Fourier-fit box gives V_nDelta +- error (spread of 10 sub-samples); sqrt is shown only for values > 2 sigma.
+* All phi and Delta-phi axes run from -pi/2 to 3pi/2.
 
 ## Exercise 0 - expected answers
 Two maxima per event (cos 2phi), at different phi in each event because Psi_2 is random; (max-min)/(max+min) ~ 0.2 = 2 v2.
 Summed distribution is flat because Psi_2 is uniformly distributed. In Delta-phi, Psi_2 cancels: <cos 2(phi1-phi2)> = v2^2,
 so V2Delta ~ 0.0100, sqrt = 0.100, other V_nDelta ~ 0; peaks at 0 and pi because cos 2Delta-phi has period pi. Printed v2{2} ~ 0.100.
 
-## Exercise 1 - solution
+## Exercise 1 - solution (same assignment in 01 and 01b)
 A = flow+dijet, B = isotropic, C = flow.
-Typical printout: A: v2{2} = 0.107 +- 0.001, B: 0 (+- 0.002), C: 0.100 +- 0.0003.
-Discussion points: summed phi is flat for all three (Psi_2 random). Single events of A and C both show cos 2phi; they cannot be
-distinguished by eye. B has flat Delta-phi. A's Delta-phi has narrow spikes at 0 and pi on top of the cosine that the n<=4
-Fourier fit cannot follow (narrow structure = many harmonics). Since flow is known to be 0.1, A's v2{2} > 0.1 is the non-flow excess.
+Typical printout, 01 (M = 1000): A: v2{2} = 0.123 +- 0.002, B: 0 (+- 0.008), C: 0.099 +- 0.001.
+01b (M = 500): A: 0.125 +- 0.003, B: 0, C: 0.100 +- 0.002.
+Discussion points: summed phi is flat for all three. Single events of A and C both show cos 2phi (noisy at M = 1000); they cannot
+be told apart by eye. B has flat Delta-phi. With realistic (wide) jets A's Delta-phi still looks cosine-like, but the modulation is
+larger (same vertical scale) and the box shows V4Delta = 0.0013 +- 0.0001 (C: consistent with 0) and a small V3Delta from the
+near/away width difference. In 01b the peaks of A are visibly narrower with flatter valleys. Since flow is known to be 0.1,
+A's v2{2} > 0.1 is the non-flow excess.
 
 ## Exercise 2 - what to expect
 * Q2.1: V2Delta = 0.0100, v2{2} = 0.100, other coefficients ~ 0.
@@ -32,22 +44,22 @@ Fourier fit cannot follow (narrow structure = many harmonics). Since flow is kno
   so the away side develops a dip once v3 > (2/3) v2 (= 0.067 for v2 = 0.1); with v4 the condition becomes
   9 v3^2 > 4 v2^2 + 16 v4^2. The near side is always higher (v2^2+v3^2 vs v2^2-v3^2 at pi). This is the shape seen by ALICE in
   0-1 % Pb-Pb (PRL 107 (2011) 032301), where v2 ~ v3 (initial-state fluctuations dominate in ultra-central collisions).
-  With the default V2 = 0.10, V3 = 0.05 (ratio 0.5) the away side is a single, broader and lower peak - not a bug of the toy.
+  With V2 = 0.10, V3 = 0.05 (ratio 0.5) the away side is a single, broader and lower peak.
 * Q2.4: the single-event cosine is drowned by sqrt(N) fluctuations below ~ a few hundred particles; the Delta-phi fit still works
   (averaging over events), with larger errors.
-* Q2.5: narrow peaks at 0 and pi; even V_nDelta positive for all n (decreasing slowly with n), odd V_nDelta ~ 0
-  (near side +, away side -, cancel). A narrow peak needs many harmonics.
-* Q2.6: M = 10000: v2{2} ~ 0.107; M = 3000: ~ 0.12; M = 1000: ~ 0.15. Non-flow delta_2 ~ 1/M: the number of correlated
-  pairs inside jets grows like M, all pairs like M^2. Non-flow always increases v2{2}.
+* Q2.5: broad bumps at 0 (width ~0.35 rad) and pi (~0.5 rad). V2Delta ~ 0.0003, V4Delta ~ 0.0001, V6Delta ~ 0 (wide peaks:
+  few harmonics); odd V_nDelta small because near-side pairs give +cos(n*0), away-side pairs cos(n pi) = -1 for odd n (they nearly cancel;
+  small positive leftover because the near side is narrower). Pure flow had only V2Delta.
+* Q2.6: M = 10000: v2{2} ~ 0.102; M = 3000: ~ 0.106; M = 1000: ~ 0.117; V4Delta becomes non-zero.
+  Non-flow delta_2 ~ 1/M: the number of correlated pairs inside jets grows like M, all pairs like M^2. Non-flow increases v2{2}.
 
-## Exercise 3 - solution
-X = peripheral (M = 500, v2 = 0.07, v3 = 0.015, + dijets: 20 % in 10+10 jets),
+## Exercise 3 - solution (no non-flow any more)
+X = peripheral (M = 500, v2 = 0.075, v3 = 0.020),
 Y = central (M = 10000, v2 = 0.035, v3 = 0.028),
 Z = mid-central (M = 2600, v2 = 0.10, v3 = 0.035).
-Printed: X: v2{2} ~ 0.110, v3{2} = 0 (+- 0.009); Y: 0.035, 0.028; Z: 0.101, 0.035.
-Trap: X has the largest v2{2}, inflated by non-flow (low multiplicity), so "largest v2" does not mean "mid-central";
-the jet non-flow cancels in odd harmonics (near side +, away side -), which together with the small input v3 gives v3{2} ~ 0.
-Central is recognised by v3/v2 ~ 0.8 and both small.
+Printed: X: v2{2} ~ 0.075 +- 0.001, v3{2} ~ 0.021 +- 0.002; Y: 0.035, 0.028 (+- 0.0002); Z: 0.100, 0.035.
+Central: smallest v2 and v3/v2 ~ 0.8. Mid-central: largest v2 and v3. Peripheral: intermediate v2, smallest v3, and
+the largest statistical errors (fewest particles) - Q3.4.
 
 ## Exercise 4 - what to expect (rho0 = 0.6)  [unchanged]
 Without radial flow: identical v2(pT) for pi, K, p (by construction); protons have the largest integrated v2 (harder spectrum).
