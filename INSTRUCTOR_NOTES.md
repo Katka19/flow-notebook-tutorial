@@ -5,20 +5,15 @@ Notebooks 00-04 correspond to Exercises 0-4. Solutions of the unknown samples ca
 ## Toy model (Exercises 0-3)
 * Multiplicity Poisson around M; 500 events per sample (1000 in Exercise 3). Flow, when present, is v2 = 0.1.
   M = 10000 in Exercises 0 and 2 (default), M = 700 in Exercise 1, M = 500 / 2600 / 10000 in Exercise 3.
+* Non-flow (dijets) is used only in Exercise 1; the playground (Exercise 2) has flow only.
 * **Event planes are "stratified"**: over a sample, Psi_n is spread evenly over [0, 2pi/n) (random order). With purely random
   Psi_n the summed phi distribution keeps a residual cos(n phi) modulation of relative size ~ 2 v_n / sqrt(N_events)
   (~1 % for 500 events: a finite-statistics effect, visible when zooming in). The stratification removes it; within an event
   nothing changes. Worth mentioning if a student asks why the summed distribution is so perfectly flat.
-* Dijet non-flow: a fraction FRAC_NF of the particles (30 %) is in back-to-back dijets, Gaussian width in phi 0.25 rad (near side) and
-  0.45 rad (away side); 10 + 10 particles per dijet by default (Exercise 2), 20 + 20 in Exercise 1. Exaggerated w.r.t. real minijets.
-* Jet axis, two options (`jet_axis=` in `make_sample` / `explore`):
-  * `"flow"` (default; Exercise 2): the jet axes follow the flow pattern, with v2 (and v4) enhanced to compensate the Gaussian
-    smearing, so that the jet particles have the same single-particle v2 as the bulk. Non-flow is then purely *added*:
-    v2{2}^2 = v2^2 + delta_2 with delta_2 ~ f (2k-1) <cos 2 Dphi>_jet / M > 0.
-  * `"random"` (Exercise 1): isotropic jet axes. The jet particles do not flow and dilute v2 by (1-f):
-    v2{2}^2 ~ (1-f)^2 v2^2 + delta_2. At large M the dilution wins and v2{2} < input. With f = 0.3, 15+15 jets:
-    v2{2} ~ 0.10 at M = 1000, ~0.12 at M = 700 (used in Exercise 1).
-  * Note: Exercise 1 uses random-axis jets, the Exercise 2 playground flowing jets (so that there non-flow always adds).
+* Dijet non-flow (Exercise 1 only): 30 % of the particles in back-to-back dijets of 15 + 15 particles with random
+  directions; Gaussian width in phi 0.25 rad (near side) and 0.45 rad (away side). Exaggerated w.r.t. real minijets.
+  The jet particles do not flow, so they dilute v2 by ~(1 - f), while the jet correlation adds delta_2 ~ 1/M:
+  v2{2}^2 ~ (1-f)^2 v2^2 + delta_2. At M = 700 the net effect is v2{2} ~ 0.11 (pure flow 0.10); at large M the dilution wins.
 * v_n{2} is computed from Q-vectors over all pairs; if the cumulant is less than 2 sigma above zero, 0 is printed.
 * The Fourier-fit box gives V_nDelta +- error (spread of 10 sub-samples); sqrt is shown only for values > 2 sigma.
 * All phi and Delta-phi axes run from -pi/2 to 3pi/2.
@@ -29,12 +24,11 @@ Summed distribution is flat because Psi_2 is uniformly distributed. In Delta-phi
 so V2Delta ~ 0.0100, sqrt = 0.100, other V_nDelta ~ 0; peaks at 0 and pi because cos 2Delta-phi has period pi. Printed v2{2} ~ 0.100.
 
 ## Exercise 1 - solution
-A = flow+dijet, B = isotropic, C = flow.  M = 700, 30 % of particles in random-direction dijets of 20 + 20.
-Typical printout: A: v2{2} = 0.119 +- 0.003, B: 0 (+- 0.010), C: 0.100 +- 0.001.
+A = flow+dijet, B = isotropic, C = flow.  M = 700, 30 % of particles in random-direction dijets of 15 + 15.
+Typical printout: A: v2{2} = 0.110 +- 0.003, B: 0 (+- 0.010), C: 0.100 +- 0.001.
 Discussion points: summed phi is flat for all three. Single events of A and C both show cos 2phi (noisy at M = 700); they cannot
-be told apart by eye. B has flat Delta-phi. A's Delta-phi has a larger modulation (same vertical scale), somewhat narrower peaks
-with flatter valleys, and the box shows V4Delta = 0.0025 +- 0.0002 (C: consistent with 0) plus a small V3Delta from the
-near/away width difference. Since flow is known to be 0.1, A's v2{2} > 0.1 is the non-flow excess.
+be told apart by eye. B has flat Delta-phi. A's Delta-phi has a somewhat larger modulation (same vertical scale) and a visibly
+non-zero V4Delta in the box (C: consistent with 0). Since flow is known to be 0.1, A's v2{2} > 0.1 is the non-flow excess.
 
 ## Exercise 2 - what to expect
 * Q2.1: V2Delta = 0.0100, v2{2} = 0.100, other coefficients ~ 0.
@@ -44,13 +38,14 @@ near/away width difference. Since flow is known to be 0.1, A's v2{2} > 0.1 is th
   9 v3^2 > 4 v2^2 + 16 v4^2. The near side is always higher (v2^2+v3^2 vs v2^2-v3^2 at pi). This is the shape seen by ALICE in
   0-1 % Pb-Pb (PRL 107 (2011) 032301), where v2 ~ v3 (initial-state fluctuations dominate in ultra-central collisions).
   With V2 = 0.10, V3 = 0.05 (ratio 0.5) the away side is a single, broader and lower peak.
-* Q2.4: the single-event cosine is drowned by sqrt(N) fluctuations below ~ a few hundred particles; the Delta-phi fit still works
-  (averaging over events), with larger errors.
-* Q2.5: broad bumps at 0 (width ~0.35 rad) and pi (~0.5 rad). V2Delta ~ 0.0003, V4Delta ~ 0.0001, V6Delta ~ 0 (wide peaks:
-  few harmonics); odd V_nDelta small because near-side pairs give +cos(n*0), away-side pairs cos(n pi) = -1 for odd n (they nearly cancel;
-  small positive leftover because the near side is narrower). Pure flow had only V2Delta.
-* Q2.6: M = 10000: v2{2} ~ 0.102; M = 3000: ~ 0.106; M = 1000: ~ 0.117; V4Delta becomes non-zero.
-  Non-flow delta_2 ~ 1/M: the number of correlated pairs inside jets grows like M, all pairs like M^2. Non-flow increases v2{2}.
+* Q2.4: the single-event cosine is drowned by sqrt(N) fluctuations below ~ a few hundred particles; v2{2} stays at 0.10 for all M,
+  only its error grows: averaging the pairs over many events still works.
+* Background for questions about non-flow (not in the playground any more):
+  - Dijets give even harmonics: pairs from the same jet sit at Dphi ~ 0 (cos n*0 = +1), pairs from opposite jets at Dphi ~ pi,
+    where cos(n pi) = +1 for even n -> V2, V4, ... > 0 (back-to-back = two-fold symmetry, like an ellipse: that is why dijets
+    fake elliptic flow). For odd n, cos(n pi) = -1 and the two cancel (not exactly: the away side is wider).
+  - Why non-flow matters more at low M: through flow a particle is correlated with every other particle (common plane),
+    through its jet only with its ~19 jet partners, however big the event. v2{2} averages over all partners.
 
 ## Exercise 3 - solution (no non-flow any more)
 X = peripheral (M = 500, v2 = 0.075, v3 = 0.020),
@@ -60,18 +55,19 @@ Printed: X: v2{2} ~ 0.075 +- 0.001, v3{2} ~ 0.021 +- 0.002; Y: 0.035, 0.028 (+- 
 Central: smallest v2 and v3/v2 ~ 0.8. Mid-central: largest v2 and v3. Peripheral: intermediate v2, smallest v3, and
 the largest statistical errors (fewest particles) - Q3.4.
 
-## Exercise 4 - blast wave (rewritten)
+## Exercise 4 - blast wave
 Semi-analytic blast wave (Huovinen et al., PLB 503 (2001) 58): rho(r, phi_s) = (r/R)(rho0 + rho2 cos 2phi_s), Boltzmann emission
 at T, Cooper-Frye with Bjorken expansion -> spectra ~ mT Int I0(a) K1(b), v2 = Int cos2phi_s I2 K1 / Int I0 K1. No MC noise,
 no resonance decays. Defaults T = 0.12 GeV, <beta_T> = 0.55 (rho0 ~ 0.98), rho2 = 0.13 (fixed, not a student setting).
+Plots: 4a pT spectra + v2(pT); 4b adds the middle plot: 1/pT dN/dpT (unit yield) for each species with (solid) and without
+(dotted) radial flow, scaled pi x1, K x0.1, p x0.01 (like the ALICE pp vs Pb-Pb spectra). v2 shown up to 2 GeV/c, spectra to 3.
+Why only up to ~2 GeV/c: the model assumes every particle is emitted thermally from the fluid (bulk). Above ~2-3 GeV/c jets,
+coalescence and energy loss dominate; the blast-wave v2 keeps rising (~pT^2 at low flow) instead of saturating as in data.
 Typical numbers (<pT> / v2 at 1 GeV/c):
-* <beta_T> = 0.10: pi 0.31 / 0.076, K 0.40 / 0.075, p 0.50 / 0.072 -> spectra differ in pT, but are the same in mT - m;
-  v2(pT) identical for all species (v2 ~ pT^2).
-* <beta_T> = 0.55: pi 0.50 / 0.113, K 0.73 / 0.083, p 1.05 / 0.023 -> <pT> close to ALICE 30-40 % values;
-  inverse slopes in mT - m now ordered by mass (T_eff ~ T + m <beta>^2 / 2); strong mass ordering of v2 below ~2 GeV/c.
-* Q4.7: the in-plane cells are faster; they push heavy particles to high pT, so low-pT protons come mostly from slow
-  out-of-plane cells -> v2 reduced, even slightly negative at pT < 0.8 GeV/c (exaggerated compared with data, which also
-  include resonance decays; no spatial anisotropy of the source in this version).
-* Q4.1/4.2 (why spectra differ without radial flow): same T means the same Boltzmann factor exp(-mT/T), i.e. the same
-  distribution in transverse kinetic energy mT - m ("mT scaling"). In pT, a heavier particle with the same kinetic energy has
-  a larger momentum (non-relativistically p ~ sqrt(2 m E_kin)), so its pT spectrum is harder and <pT> larger.
+* <beta_T> = 0.10: pi 0.31 / 0.076, K 0.40 / 0.075, p 0.50 / 0.072 -> v2(pT) identical for all species.
+* <beta_T> = 0.55: pi 0.50 / 0.113, K 0.73 / 0.083, p 1.05 / 0.023 -> <pT> close to ALICE 30-40 % values; strong mass ordering.
+* Q4.1: same T = same typical kinetic energy; a heavier particle with the same kinetic energy has a larger momentum
+  (non-relativistically p ~ sqrt(2 m E_kin)) -> harder spectrum, larger <pT>.
+* Q4.4: protons change most: depleted at low pT, enhanced at high pT (same velocity -> momentum ~ gamma beta m).
+* Q4.6: the in-plane cells are faster; they push heavy particles to high pT, so low-pT protons come mostly from slow
+  out-of-plane cells -> v2 reduced, even slightly negative at pT < 0.8 GeV/c (exaggerated compared with data).

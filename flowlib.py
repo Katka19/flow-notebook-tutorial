@@ -18,7 +18,6 @@ JET_SIZE = 10         # particles per jet (near side) - the away-side jet has th
 JET_WIDTH = 0.25      # Gaussian width [rad] of the near-side jet in phi
 AWAY_WIDTH = 0.45     # Gaussian width [rad] of the away-side jet (wider: acoplanarity, kT)
 FRAC_NF = 0.30        # fraction of particles that belong to dijets (exaggerated)
-JET_AXIS = "flow"     # "flow": jet axes follow the flow pattern; "random": jet axes isotropic
 PHI_LO = -np.pi / 2   # all phi and Delta-phi axes run from -pi/2 to 3pi/2
 
 
@@ -43,43 +42,29 @@ def sample_phi(n, vn, psi, rng=_RNG):
 
 
 def toy_event(mult=MULT, vn=None, nonflow="none", frac_nf=FRAC_NF, rng=_RNG, psi=None, jet_size=JET_SIZE,
-              jet_width=JET_WIDTH, away_width=AWAY_WIDTH, jet_axis=JET_AXIS):
+              jet_width=JET_WIDTH, away_width=AWAY_WIDTH):
     """One toy event -> array of phi in [-pi/2, 3pi/2).
     mult     : mean number of particles (Poisson fluctuating)
-    vn       : flow coefficients {2: v2, 3: v3, 4: v4}
+    vn       : flow coefficients {2: v2, 3: v3, 4: v4} of the bulk (non-jet) particles
     psi      : symmetry planes {n: Psi_n}; random if not given
     nonflow  : 'none' | 'dijet'
-               dijet = back-to-back pairs of jets, jet_size particles each, near side around the jet axis
-               and away side around axis + pi (Gaussian widths jet_width, away_width).
-    frac_nf  : fraction of the particles that belong to dijets
-    jet_axis : 'flow'   - jet axes follow the flow pattern, such that the jet particles have the same v2 as
-                          the bulk (jets 'flow' too): non-flow is simply ADDED on top of the flow
-               'random' - jet axes isotropic: the jet particles do not flow, so they also DILUTE the flow
-                          of the event by a factor (1 - frac_nf)"""
+               dijet = back-to-back pairs of jets with random directions, jet_size particles each, near side
+               around the jet axis and away side around axis + pi (Gaussian widths jet_width, away_width).
+               The jet particles do not flow, so they also dilute v_n of the event by ~(1 - frac_nf).
+    frac_nf  : fraction of the particles that belong to dijets"""
     M = rng.poisson(mult)
     vn = {k: v for k, v in (vn or {}).items() if v != 0}
     if psi is None:
         psi = {k: rng.uniform(-np.pi, np.pi) for k in vn}
-    flowing = (lambda n: sample_phi(n, vn, psi, rng)) if vn else (lambda n: rng.uniform(-np.pi, np.pi, n))
     njet = 0
     if nonflow == "dijet" and frac_nf > 0:
         njet = min(rng.poisson(frac_nf * M / (2 * jet_size)), M // (2 * jet_size))
     elif nonflow not in ("none", "dijet"):
         raise ValueError("nonflow must be 'none' or 'dijet'")
-    phi = flowing(M - 2 * jet_size * njet)
+    n_bulk = M - 2 * jet_size * njet
+    phi = sample_phi(n_bulk, vn, psi, rng) if vn else rng.uniform(-np.pi, np.pi, n_bulk)
     if njet:
-        if jet_axis == "flow":
-            # The Gaussian spread around the axis reduces v_n of the jet particles by
-            # s_n = <exp(-n^2 sigma^2/2)> (near and away side).  The axes get v_n / s_n for even n, so that the
-            # jet particles carry the SAME single-particle v2 (and v4) as the bulk: no dilution, non-flow only adds.
-            # (Odd n: the away side flips the sign, cannot be compensated - left as is.)
-            s_n = {n: 0.5 * (np.exp(-n ** 2 * jet_width ** 2 / 2) + np.exp(-n ** 2 * away_width ** 2 / 2)) for n in vn}
-            vax = {n: (min(v / s_n[n], 0.4) if n % 2 == 0 else v) for n, v in vn.items()}
-            axis = sample_phi(njet, vax, psi, rng) if vn else rng.uniform(-np.pi, np.pi, njet)
-        elif jet_axis == "random":
-            axis = rng.uniform(-np.pi, np.pi, njet)
-        else:
-            raise ValueError("jet_axis must be 'flow' or 'random'")
+        axis = rng.uniform(-np.pi, np.pi, njet)
         near = (axis[:, None] + rng.normal(0, jet_width, (njet, jet_size))).ravel()
         away = (axis[:, None] + np.pi + rng.normal(0, away_width, (njet, jet_size))).ravel()
         phi = np.concatenate([phi, near, away])
@@ -88,7 +73,7 @@ def toy_event(mult=MULT, vn=None, nonflow="none", frac_nf=FRAC_NF, rng=_RNG, psi
 
 def make_sample(nev=500, mult=MULT, v2=0.0, v3=0.0, v4=0.0, nonflow="none", frac_nf=FRAC_NF,
                 seed=None, **jet):
-    """A list of nev toy events (extra keywords jet_size, jet_width, away_width, jet_axis go to toy_event).
+    """A list of nev toy events (extra keywords jet_size, jet_width, away_width go to toy_event).
 
     The symmetry planes Psi_n are uniformly distributed, but 'stratified': over the sample they are spread
     evenly in [0, 2pi/n) (in random order).  With purely random Psi_n the summed phi distribution keeps a
@@ -310,9 +295,8 @@ _PART1_SOL = "eyJBIjogImZsb3crZGlqZXQiLCAiQiI6ICJpc290cm9waWMiLCAiQyI6ICJmbG93In
 _PART3_SOL = "eyJYIjogInBlcmlwaGVyYWwgKDYwLTcwJSkiLCAiWSI6ICJjZW50cmFsICgwLTUlKSIsICJaIjogIm1pZC1jZW50cmFsICgzMC00MCUpIn0="
 
 # Exercise 1: lower multiplicity than central Pb-Pb, so that non-flow (~1/M) is clearly visible.
-# The jet axes are random, so the jet particles do not flow: they also dilute v2 by ~(1 - frac_nf).
 _P1_MULT = 700
-_P1_JET = dict(frac_nf=0.30, jet_size=20, jet_axis="random")
+_P1_JET = dict(frac_nf=0.30, jet_size=15)
 
 
 def _p1_config(label):
@@ -352,8 +336,8 @@ def reveal(part):
     for k, v in sol.items():
         print(f"  {k}: {v}")
     if part == 1:
-        print(f"\n  Input: M = {_P1_MULT}, flow = v2 of {V2_FLOW}; dijet = 30% of particles in jets of 20+20 particles "
-              "with random directions")
+        print(f"\n  Input: M = {_P1_MULT}, flow = v2 of {V2_FLOW}; dijet = 30% of particles in jets of "
+              f"{_P1_JET['jet_size']}+{_P1_JET['jet_size']} particles with random directions (jets do not flow)")
 
 
 # =====================================================================================
@@ -430,36 +414,48 @@ def _species_curves(T, beta, rho2):
     return out
 
 
+_SCALE = {"pion": 1.0, "kaon": 0.1, "proton": 0.01}           # separation factors for the middle plot
+_LABEL = {"pion": r"$\pi$", "kaon": r"K", "proton": r"p"}
+
+
 def radial_flow(beta=0.55, T=0.12, rho2=0.13, ref_beta=None):
-    """Blast-wave pions, kaons, protons: (left) pT spectra, (middle) spectra versus mT - m,
-    (right) v2(pT).  Optional dotted reference with average velocity ref_beta.  Then a printout."""
+    """Blast-wave pions, kaons, protons.
+    Without ref_beta: (left) pT spectra, (right) v2(pT).
+    With ref_beta:    (left) pT spectra, (middle) spectra of each species with (solid) and without (dotted)
+                      radial flow, multiplied by factors so that the species are separated, (right) v2(pT)
+                      with the reference dotted.  Then a printout of <pT> and v2 at a few pT."""
     cur = _species_curves(T, beta, rho2)
     ref = _species_curves(T, ref_beta, rho2) if ref_beta is not None else None
-    fig, ax = plt.subplots(1, 3, figsize=(16, 4.2))
-    for name, m in SPECIES.items():
+    ncol = 2 if ref is None else 3
+    fig, ax = plt.subplots(1, ncol, figsize=(5.4 * ncol, 4.4))
+    a_sp, a_v2 = ax[0], ax[-1]
+    sel = _PT < 3.0
+    for name in SPECIES:
         c = COLORS[name]
-        for d, ls, lab in ((cur, "-", name), (ref, ":", None)):
-            if d is None:
-                continue
-            ax[0].semilogy(_PT, d[name]["dndpt"], ls, color=c, label=lab)
-            mtm = np.sqrt(_PT ** 2 + m ** 2) - m
-            sel = mtm < 2.0
-            ax[1].semilogy(mtm[sel], d[name]["spec"][sel] / d[name]["spec"][0], ls, color=c, label=lab)
-            sel = _PT < 2.5
-            ax[2].plot(_PT[sel], d[name]["v2"][sel], ls, color=c, label=lab)
-    ax[0].set_xlim(0, 3); ax[0].set_ylim(1e-3, 3)
-    ax[0].set_xlabel(r"$p_T$ [GeV/c]"); ax[0].set_ylabel(r"$dN/dp_T$  (normalised to 1)"); ax[0].set_title("$p_T$ spectra")
-    ax[1].set_xlim(0, 2); ax[1].set_ylim(1e-5, 1.5)
-    ax[1].set_xlabel(r"$m_T - m$ [GeV/c$^2$]"); ax[1].set_ylabel(r"$dN/(m_T\,dm_T)$  (= 1 at $m_T=m$)")
-    ax[1].set_title("spectra versus transverse kinetic energy")
-    ax[2].axhline(0, color="0.7", lw=0.8); ax[2].set_xlim(0, 2.5)
-    ax[2].set_xlabel(r"$p_T$ [GeV/c]"); ax[2].set_ylabel(r"$v_2(p_T)$"); ax[2].set_title("elliptic flow")
-    for a in ax:
-        a.legend(fontsize=10)
-    t = rf"$\langle\beta_T\rangle$ = {beta}, T = {T} GeV"
+        a_sp.semilogy(_PT[sel], cur[name]["dndpt"][sel], "-", color=c, label=name)
+        v_sel = _PT < 2.0
+        a_v2.plot(_PT[v_sel], cur[name]["v2"][v_sel], "-", color=c, label=name)
+        if ref is not None:
+            a_v2.plot(_PT[v_sel], ref[name]["v2"][v_sel], ":", color=c)
+            a_mid = ax[1]
+            for d, ls, lab in ((cur, "-", f"{_LABEL[name]}" + (rf" $\times${_SCALE[name]:g}" if _SCALE[name] != 1 else "")),
+                               (ref, ":", None)):
+                inv = d[name]["spec"] / _trapz(d[name]["spec"] * _PT, _PT)      # 1/pT dN/dpT, unit yield
+                a_mid.semilogy(_PT[sel], _SCALE[name] * inv[sel], ls, color=c, lw=1.8, label=lab)
+    a_sp.set_xlim(0, 3); a_sp.set_ylim(1e-3, 3)
+    a_sp.set_xlabel(r"$p_T$ [GeV/c]"); a_sp.set_ylabel(r"$dN/dp_T$  (normalised to 1)")
+    a_sp.set_title(rf"$p_T$ spectra, $\langle\beta_T\rangle$ = {beta}")
+    a_v2.axhline(0, color="0.7", lw=0.8); a_v2.set_xlim(0, 2)
+    a_v2.set_xlabel(r"$p_T$ [GeV/c]"); a_v2.set_ylabel(r"$v_2(p_T)$"); a_v2.set_title("elliptic flow")
+    a_sp.legend(fontsize=10); a_v2.legend(fontsize=10)
     if ref is not None:
-        t += rf"     (dotted: $\langle\beta_T\rangle$ = {ref_beta})"
-    fig.suptitle(t)
+        a_mid = ax[1]
+        a_mid.set_xlim(0, 3); a_mid.set_ylim(1e-5, 30)
+        a_mid.set_xlabel(r"$p_T$ [GeV/c]"); a_mid.set_ylabel(r"$\frac{1}{p_T}\,\frac{dN}{dp_T}$  (normalised, scaled)")
+        a_mid.set_title(rf"solid: $\langle\beta_T\rangle$ = {beta},  dotted: $\langle\beta_T\rangle$ = {ref_beta}")
+        a_mid.legend(fontsize=10, loc="upper right")
+        a_v2.set_title(rf"elliptic flow (dotted: $\langle\beta_T\rangle$ = {ref_beta})")
+    fig.suptitle(rf"blast wave: T = {T} GeV, $\langle\beta_T\rangle$ = {beta}")
     plt.tight_layout(); plt.show()
 
     pts = (0.5, 1.0, 1.5, 2.0)
@@ -476,12 +472,11 @@ def radial_flow(beta=0.55, T=0.12, rho2=0.13, ref_beta=None):
 # =====================================================================================
 #  Ready-made plot used by notebook 2 (students only change the settings)
 # =====================================================================================
-def explore(v2=0.10, v3=0.05, v4=0.0, mult=MULT, nonflow="none", frac_nf=FRAC_NF, nev=500, nmax=4, seed=1,
-            jet_axis=JET_AXIS):
-    """Generate events with the given settings and show: one event with its Fourier decomposition,
+def explore(v2=0.10, v3=0.05, v4=0.0, mult=MULT, nev=500, nmax=4, seed=1):
+    """Generate flow events with the given settings and show: one event with its Fourier decomposition,
     the sum over events, the Delta-phi distribution of pairs with Fourier fit and fit result.
     Then print v_n{2}, one harmonic per line."""
-    events = make_sample(nev, mult, v2, v3, v4, nonflow, frac_nf, seed=seed, jet_axis=jet_axis)
+    events = make_sample(nev, mult, v2, v3, v4, seed=seed)
     fig, ax = plt.subplots(1, 3, figsize=(16, 3.9), gridspec_kw=dict(width_ratios=[1, 1, 1.35]))
     _single(ax[0], events[0], f"one event (N = {events[0].size})", fourier_nmax=nmax)
     _average(ax[1], events, f"sum of {nev} events")

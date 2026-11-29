@@ -13,9 +13,9 @@ The toy events are Pb-Pb-like: about 10000 particles per event (Exercise 1: 700,
 |---|---|
 | `00_distributions.ipynb` | Known sample (pure flow, v2 = 0.1): single-event phi, event-summed phi and Delta-phi distributions - what do they mean? |
 | `01_unknown_samples.ipynb` | Three unknown samples (isotropic / flow / flow + dijet): identify them from single events, summed phi, Delta-phi and v2{2}. |
-| `02_playground.ipynb` | Choose v2, v3, v4, multiplicity and dijet non-flow in one settings cell; see phi, Delta-phi with Fourier fit, and vn{2}. |
+| `02_playground.ipynb` | Choose v2, v3, v4 and multiplicity in one settings cell; see phi, Delta-phi with Fourier fit, and vn{2}. |
 | `03_centrality.ipynb` | Three unknown samples: central, mid-central, peripheral from v2{2} and v3{2}. |
-| `04_radial_flow.ipynb` | Blast wave: pi, K, p spectra (vs pT and mT - m) and v2(pT) without and with radial flow - mass ordering. |
+| `04_radial_flow.ipynb` | Blast wave: pi, K, p spectra and v2(pT) without and with radial flow - mass ordering. |
 
 `flowlib.py` contains the generators, observables and plotting helpers (and the encoded answers to the unknown samples).
 `INSTRUCTOR_NOTES.md` has the solutions - remove it from the student repository.
