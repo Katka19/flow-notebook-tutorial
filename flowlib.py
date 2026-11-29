@@ -12,7 +12,7 @@ SPECIES = {"pion": 0.13957, "kaon": 0.49368, "proton": 0.93827}      # masses [G
 COLORS = {"pion": "C0", "kaon": "C1", "proton": "C2"}
 
 # Default toy-event settings
-MULT = 10000          # mean number of particles per event (Pb-Pb-like; Exercise 1 uses fewer, see _P1_VARIANTS)
+MULT = 10000          # mean number of particles per event (Pb-Pb-like; Exercise 1 uses fewer, see _P1_MULT)
 V2_FLOW = 0.10        # v2 used whenever a sample "has flow"
 JET_SIZE = 10         # particles per jet (near side) - the away-side jet has the same number
 JET_WIDTH = 0.25      # Gaussian width [rad] of the near-side jet in phi
@@ -230,13 +230,13 @@ def _dphi(ax, events, title, nmax=4, fit=True, box=False, ylim=None):
     ax.set_ylim(*ylim)
     ax.set_xlim(DPHI_LO, DPHI_LO + 2 * np.pi); _pi_ticks(ax, DPHI_LO, DPHI_LO + 2 * np.pi)
     ax.set_xlabel(r"$\Delta\varphi = \varphi_1-\varphi_2$"); ax.set_ylabel("pairs / mean (zoomed)", fontsize=8)
-    ax.set_title(title, fontsize=9); ax.legend(fontsize=7, loc="upper left")
+    ax.set_title(title, fontsize=10); ax.legend(fontsize=10, loc="upper left")
     if box:
-        lines = ["Fourier fit (sqrt shown if > 2 sigma):"]
+        lines = ["Fourier fit  (sqrt if > 2 sigma)"]
         for n in range(1, nmax + 1):
-            s = f"  sqrt = {np.sqrt(V[n - 1]):.4f}" if V[n - 1] > 2 * dV[n - 1] else ""
-            lines.append(f"V{n}\u0394 = {V[n - 1]:+.5f} \u00b1 {dV[n - 1]:.5f}{s}")
-        ax.text(0.53, 0.97, "\n".join(lines), transform=ax.transAxes, ha="left", va="top", fontsize=7.5,
+            s = f"  \u221a={np.sqrt(V[n - 1]):.4f}" if V[n - 1] > 2 * dV[n - 1] else ""
+            lines.append(f"V{n}\u0394 = {V[n - 1]:+.5f}\u00b1{dV[n - 1]:.5f}{s}")
+        ax.text(0.99, 0.98, "\n".join(lines), transform=ax.transAxes, ha="right", va="top", ma="left", fontsize=9.5,
                 family="monospace", bbox=dict(boxstyle="round", fc="white", ec="0.6", alpha=0.9))
     return V, (y.min(), y.max())
 
@@ -278,7 +278,7 @@ def compare_samples(samples, nmax=4):
         ranges.append(_dphi(ax[i, 2], ev, f"sample {name}: pairs", nmax=nmax, box=True)[1])
     lo, hi = min(r[0] for r in ranges), max(r[1] for r in ranges)
     for i in range(len(names)):
-        ax[i, 2].set_ylim(lo - 0.1 * (hi - lo), hi + 0.8 * (hi - lo))
+        ax[i, 2].set_ylim(lo - 0.1 * (hi - lo), hi + 1.0 * (hi - lo))
     plt.tight_layout(); plt.show()
     for name in names:
         summary(samples[name], f"sample {name}", harmonics=(2,))
@@ -309,19 +309,15 @@ def _dec(s):  return json.loads(base64.b64decode(s).decode())
 _PART1_SOL = "eyJBIjogImZsb3crZGlqZXQiLCAiQiI6ICJpc290cm9waWMiLCAiQyI6ICJmbG93In0="
 _PART3_SOL = "eyJYIjogInBlcmlwaGVyYWwgKDYwLTcwJSkiLCAiWSI6ICJjZW50cmFsICgwLTUlKSIsICJaIjogIm1pZC1jZW50cmFsICgzMC00MCUpIn0="
 
-# Exercise 1: lower multiplicity than Pb-Pb central, so that non-flow (~1/M) is clearly visible.
-# Two variants of the non-flow: jets that follow the flow (01_unknown_samples) and jets with random axes
-# (01b_unknown_samples_random_jets).  Random-axis jets also dilute the flow, so they need even lower M.
-_P1_VARIANTS = {
-    "flow-axis":   dict(mult=1000, jet=dict(frac_nf=0.30, jet_size=15, jet_axis="flow")),
-    "random-axis": dict(mult=500,  jet=dict(frac_nf=0.30, jet_size=15, jet_axis="random")),
-}
+# Exercise 1: lower multiplicity than central Pb-Pb, so that non-flow (~1/M) is clearly visible.
+# The jet axes are random, so the jet particles do not flow: they also dilute v2 by ~(1 - frac_nf).
+_P1_MULT = 700
+_P1_JET = dict(frac_nf=0.30, jet_size=20, jet_axis="random")
 
 
-def _p1_config(label, variant):
-    jet = _P1_VARIANTS[variant]["jet"]
+def _p1_config(label):
     return {"isotropic": dict(), "flow": dict(v2=V2_FLOW),
-            "flow+dijet": dict(v2=V2_FLOW, nonflow="dijet", **jet)}[label]
+            "flow+dijet": dict(v2=V2_FLOW, nonflow="dijet", **_P1_JET)}[label]
 
 
 _P3_CONFIG = {
@@ -331,11 +327,10 @@ _P3_CONFIG = {
 }
 
 
-def unknown_samples_part1(nev=500, variant="flow-axis"):
-    """Three samples named A-C (assignment hidden).  variant: 'flow-axis' or 'random-axis' jets."""
+def unknown_samples_part1(nev=500):
+    """Three samples named A-C (assignment hidden)."""
     sol = _dec(_PART1_SOL)
-    M = _P1_VARIANTS[variant]["mult"]
-    return {k: make_sample(nev, mult=M, seed=100 + i, **_p1_config(v, variant)) for i, (k, v) in enumerate(sol.items())}
+    return {k: make_sample(nev, mult=_P1_MULT, seed=100 + i, **_p1_config(v)) for i, (k, v) in enumerate(sol.items())}
 
 
 def unknown_samples_part3(nev=1000):
@@ -357,99 +352,129 @@ def reveal(part):
     for k, v in sol.items():
         print(f"  {k}: {v}")
     if part == 1:
-        print(f"\n  Input: flow = v2 of {V2_FLOW}; dijet = 30% of particles in jets of 15+15 particles")
-        for v, c in _P1_VARIANTS.items():
-            print(f"    {v}: M = {c['mult']}")
+        print(f"\n  Input: M = {_P1_MULT}, flow = v2 of {V2_FLOW}; dijet = 30% of particles in jets of 20+20 particles "
+              "with random directions")
 
 
 # =====================================================================================
-#  Part 4: pions, kaons, protons - spectra, v2(pT) and radial flow
+#  Part 4: pions, kaons, protons from a blast wave - spectra, v2(pT) and radial flow
 # =====================================================================================
-def v2_of_pt(pt, v2max=0.20, pt_sat=2.0):
-    """The elliptic-flow strength 'baked in' before any radial boost: linear rise, saturating at pt_sat."""
-    return v2max * np.minimum(pt, pt_sat) / pt_sat
+#  Blast wave (Siemens-Rasmussen, Schnedermann-Sollfrank-Heinz; with elliptic flow as in Huovinen et al.,
+#  PLB 503 (2001) 58): at freeze-out the fireball is a disc of radius R; the fluid at radius r and azimuth phi_s
+#  moves outward with transverse flow rapidity
+#        rho(r, phi_s) = (r/R) [rho0 + rho2 cos(2 phi_s)],      beta = tanh(rho),
+#  and every fluid cell emits particles thermally (Boltzmann, temperature T) in its own rest frame.
+#  Integrating over the source (Cooper-Frye, Bjorken longitudinal expansion) gives
+#        dN/(pT dpT)  ~  mT  Int r dr dphi_s  I0(a) K1(b)
+#        v2(pT)       =  Int r dr dphi_s cos(2 phi_s) I2(a) K1(b)  /  Int r dr dphi_s I0(a) K1(b)
+#  with a = pT sinh(rho) / T and b = mT cosh(rho) / T.  The same velocity field gives radial AND elliptic flow.
+#  No resonance decays; meant for pT below ~2 GeV/c.  Bessel functions by numerical quadrature (numpy only).
+
+_trapz = getattr(np, "trapezoid", None) or np.trapz      # numpy >= 2 / older numpy
+_TH = np.linspace(0, np.pi, 65)
+_TT = np.linspace(0, 7, 250)
 
 
-def flow_shift(phi, pt, psi, v2fun):
-    """Shift azimuthal angles so that uniform phi -> 1 + 2 v2(pT) cos 2(phi - Psi). (Newton iteration)"""
-    v2 = v2fun(pt)
-    new = phi.copy()
-    for _ in range(8):
-        f = new + v2 * np.sin(2 * (new - psi)) - phi
-        new -= f / (1 + 2 * v2 * np.cos(2 * (new - psi)))
-    return np.angle(np.exp(1j * new))
+def _bessel_I(n, a):
+    return _trapz(np.exp(a[..., None] * np.cos(_TH)) * np.cos(n * _TH), _TH, axis=-1) / np.pi
 
 
-def thermal_pt(m, T, n, rng):
-    """pT of n particles from a static thermal (Boltzmann) source at midrapidity (|y|<0.5), temperature T."""
-    p = np.linspace(0, 12 * T + 5 * m, 20000)
-    cdf = np.cumsum(p ** 2 * np.exp(-np.sqrt(p ** 2 + m ** 2) / T)); cdf /= cdf[-1]
-    pm = np.interp(rng.uniform(0, 1, n), cdf, p)
-    ct = rng.uniform(-1, 1, n); s = np.sqrt(1 - ct ** 2)
-    pt, pz = pm * s, pm * ct
-    y = np.arcsinh(pz / np.sqrt(pt ** 2 + m ** 2))
-    return pt[np.abs(y) < 0.5]
+def _bessel_K1(x):
+    return _trapz(np.exp(-x[..., None] * np.cosh(_TT)) * np.cosh(_TT), _TT, axis=-1)
 
 
-def make_particles(n=2_000_000, T=0.15, rho0=0.0, v2max=0.20, pt_sat=2.0, seed=1):
-    """Pions, kaons, protons.  Steps:
-       1. thermal emission at temperature T (spectra differ only by mass)
-       2. elliptic flow: azimuth shifted according to v2(pT_thermal) - the SAME function for all species
-          (reaction plane Psi = 0 is known in this toy)
-       3. radial flow: each particle gets a transverse boost, rapidity-collinear approximation
-          pT -> gamma (pT + beta mT), beta = tanh(rho), rho = rho0 * sqrt(u), u uniform in [0,1]
-          (average over a disc-shaped source).  phi is kept.
-    Returns {species: (pT, phi)}."""
-    rng = np.random.default_rng(seed)
+def _source_grid(rho0, rho2, nr=30, nphi=16):
+    r = (np.arange(nr) + 0.5) / nr
+    ph = (np.arange(nphi) + 0.5) / nphi * np.pi / 2          # symmetry: phi_s in [0, pi/2] is enough
+    R, PH = np.meshgrid(r, ph, indexing="ij")
+    return R, PH, R * (rho0 + rho2 * np.cos(2 * PH))
+
+
+def mean_beta(rho0, nr=400):
+    """Average transverse velocity <beta_T> of the source (weighted with r dr) for flow rapidity rho0."""
+    r = (np.arange(nr) + 0.5) / nr
+    return np.sum(r * np.tanh(r * rho0)) / np.sum(r)
+
+
+def rho0_for_beta(beta):
+    """Inverse of mean_beta."""
+    grid = np.linspace(0, 3, 601)
+    return np.interp(beta, [mean_beta(g) for g in grid], grid)
+
+
+def blastwave(m, pt, T=0.12, beta=0.55, rho2=0.13):
+    """Spectrum dN/(pT dpT) (arbitrary normalisation) and v2 at the transverse momenta pt, particle mass m."""
+    rho0 = max(rho0_for_beta(beta), rho2)                     # keep rho >= 0 everywhere
+    R, PH, rho = _source_grid(rho0, rho2)
+    spec, v2 = np.empty(len(pt)), np.empty(len(pt))
+    for i, p in enumerate(pt):
+        mt = np.sqrt(p * p + m * m)
+        w = R * _bessel_K1(mt * np.cosh(rho) / T)
+        a = p * np.sinh(rho) / T
+        s0 = np.sum(w * _bessel_I(0, a))
+        spec[i] = mt * s0
+        v2[i] = np.sum(w * np.cos(2 * PH) * _bessel_I(2, a)) / s0
+    return spec, v2
+
+
+_PT = np.arange(0.025, 5.0, 0.05)                             # pT grid [GeV/c]
+
+
+def _species_curves(T, beta, rho2):
     out = {}
     for name, m in SPECIES.items():
-        pt = thermal_pt(m, T, n, rng)
-        phi = flow_shift(rng.uniform(-np.pi, np.pi, pt.size), pt, 0.0, lambda p: v2_of_pt(p, v2max, pt_sat))
-        if rho0 > 0:
-            beta = np.tanh(rho0 * np.sqrt(rng.uniform(0, 1, pt.size)))
-            gam = 1 / np.sqrt(1 - beta ** 2)
-            pt = gam * (pt + beta * np.sqrt(pt ** 2 + m ** 2))
-        out[name] = (pt, phi)
+        spec, v2 = blastwave(m, _PT, T, beta, rho2)
+        dndpt = spec * _PT
+        out[name] = dict(spec=spec, v2=v2, dndpt=dndpt / _trapz(dndpt, _PT),
+                         mean_pt=_trapz(dndpt * _PT, _PT) / _trapz(dndpt, _PT))
     return out
 
 
-def v2_in_bins(pt, phi, edges):
-    """<cos 2 phi> (Psi=0) in pT intervals; returns v2 and its statistical error."""
-    idx = np.digitize(pt, edges) - 1
-    v, e = [], []
-    for i in range(len(edges) - 1):
-        c = np.cos(2 * phi[idx == i])
-        v.append(c.mean() if c.size > 1 else np.nan)
-        e.append(c.std() / np.sqrt(c.size) if c.size > 1 else np.nan)
-    return np.array(v), np.array(e)
-
-
-def blastwave_particles(n=400_000, T=0.15, rho0=0.8, rho2=0.15, seed=2):
-    """Cross-check with a real (simplified) blast wave: thermal emission from a disc with transverse
-    flow rapidity rho(r, phi_s) = (r/R) [rho0 + rho2 cos 2 phi_s], boosted along the radial direction.
-    No Cooper-Frye flux factor, no resonance decays.  Returns {species: (pT, phi)}."""
-    rng = np.random.default_rng(seed)
-    out = {}
+def radial_flow(beta=0.55, T=0.12, rho2=0.13, ref_beta=None):
+    """Blast-wave pions, kaons, protons: (left) pT spectra, (middle) spectra versus mT - m,
+    (right) v2(pT).  Optional dotted reference with average velocity ref_beta.  Then a printout."""
+    cur = _species_curves(T, beta, rho2)
+    ref = _species_curves(T, ref_beta, rho2) if ref_beta is not None else None
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.2))
     for name, m in SPECIES.items():
-        r = np.sqrt(rng.uniform(0, 1, n)); phis = rng.uniform(-np.pi, np.pi, n)
-        beta = np.tanh(r * (rho0 + rho2 * np.cos(2 * phis))); gam = 1 / np.sqrt(1 - beta ** 2)
-        p = np.linspace(0, 12 * T + 5 * m, 20000)
-        cdf = np.cumsum(p ** 2 * np.exp(-np.sqrt(p ** 2 + m ** 2) / T)); cdf /= cdf[-1]
-        pm = np.interp(rng.uniform(0, 1, n), cdf, p)
-        ct = rng.uniform(-1, 1, n); ph = rng.uniform(0, 2 * np.pi, n); s = np.sqrt(1 - ct ** 2)
-        px, py, pz = pm * s * np.cos(ph), pm * s * np.sin(ph), pm * ct
-        E = np.sqrt(px ** 2 + py ** 2 + pz ** 2 + m ** 2)
-        bx, by = beta * np.cos(phis), beta * np.sin(phis)
-        bp = bx * px + by * py
-        c = (gam - 1) * bp / (beta ** 2 + 1e-30) + gam * E
-        pxl, pyl, El = px + c * bx, py + c * by, gam * (E + bp)
-        y = 0.5 * np.log((El + pz) / (El - pz)); sel = np.abs(y) < 0.5
-        out[name] = (np.hypot(pxl, pyl)[sel], np.arctan2(pyl, pxl)[sel])
-    return out
+        c = COLORS[name]
+        for d, ls, lab in ((cur, "-", name), (ref, ":", None)):
+            if d is None:
+                continue
+            ax[0].semilogy(_PT, d[name]["dndpt"], ls, color=c, label=lab)
+            mtm = np.sqrt(_PT ** 2 + m ** 2) - m
+            sel = mtm < 2.0
+            ax[1].semilogy(mtm[sel], d[name]["spec"][sel] / d[name]["spec"][0], ls, color=c, label=lab)
+            sel = _PT < 2.5
+            ax[2].plot(_PT[sel], d[name]["v2"][sel], ls, color=c, label=lab)
+    ax[0].set_xlim(0, 3); ax[0].set_ylim(1e-3, 3)
+    ax[0].set_xlabel(r"$p_T$ [GeV/c]"); ax[0].set_ylabel(r"$dN/dp_T$  (normalised to 1)"); ax[0].set_title("$p_T$ spectra")
+    ax[1].set_xlim(0, 2); ax[1].set_ylim(1e-5, 1.5)
+    ax[1].set_xlabel(r"$m_T - m$ [GeV/c$^2$]"); ax[1].set_ylabel(r"$dN/(m_T\,dm_T)$  (= 1 at $m_T=m$)")
+    ax[1].set_title("spectra versus transverse kinetic energy")
+    ax[2].axhline(0, color="0.7", lw=0.8); ax[2].set_xlim(0, 2.5)
+    ax[2].set_xlabel(r"$p_T$ [GeV/c]"); ax[2].set_ylabel(r"$v_2(p_T)$"); ax[2].set_title("elliptic flow")
+    for a in ax:
+        a.legend(fontsize=10)
+    t = rf"$\langle\beta_T\rangle$ = {beta}, T = {T} GeV"
+    if ref is not None:
+        t += rf"     (dotted: $\langle\beta_T\rangle$ = {ref_beta})"
+    fig.suptitle(t)
+    plt.tight_layout(); plt.show()
+
+    pts = (0.5, 1.0, 1.5, 2.0)
+    print(f"{'':10s}<pT> [GeV/c]   " + "".join(f"v2(pT={p})  " for p in pts))
+    for label, d, b in (("this setting", cur, beta), ("reference (dotted)", ref, ref_beta)):
+        if d is None:
+            continue
+        print(f"{label}:  <beta_T> = {b}")
+        for name in SPECIES:
+            v = np.interp(pts, _PT, d[name]["v2"])
+            print(f"  {name:7s}   {d[name]['mean_pt']:.3f}       " + "".join(f"  {x:7.3f}   " for x in v))
 
 
 # =====================================================================================
-#  Ready-made plots used by notebooks 2 and 4 (students only change the settings)
+#  Ready-made plot used by notebook 2 (students only change the settings)
 # =====================================================================================
 def explore(v2=0.10, v3=0.05, v4=0.0, mult=MULT, nonflow="none", frac_nf=FRAC_NF, nev=500, nmax=4, seed=1,
             jet_axis=JET_AXIS):
@@ -467,45 +492,3 @@ def explore(v2=0.10, v3=0.05, v4=0.0, mult=MULT, nonflow="none", frac_nf=FRAC_NF
         v, dv = vn2_err(events, n)
         print(f"   v{n}{{2}} = {v:.4f} +- {dv:.4f}      (SETTINGS: V{n} = {vin})")
     return events
-
-
-PT_EDGES = np.array([0.2, 0.5, 1.0, 1.5, 2.0])          # pT intervals for the integrated v2
-_FINE = np.linspace(0.0, 2.0, 21)                       # bins for spectra
-_FINE_V = np.linspace(0.2, 2.0, 19)                     # bins for v2(pT)
-
-
-def study(P, P_ref=None, title=""):
-    """Spectra, v2(pT) and v2 integrated in pT intervals for P = {species: (pT, phi)}.
-    P_ref (dotted lines) is an optional reference, e.g. the same particles without radial flow."""
-    mid, mid_v = 0.5 * (_FINE[1:] + _FINE[:-1]), 0.5 * (_FINE_V[1:] + _FINE_V[:-1])
-    fig, ax = plt.subplots(1, 3, figsize=(16, 3.8))
-    for name, (pt, phi) in P.items():
-        c = COLORS[name]
-        h, _ = np.histogram(pt, _FINE, density=True)
-        ax[0].semilogy(mid, h, "-", color=c, label=name)
-        v, e = v2_in_bins(pt, phi, _FINE_V)
-        ax[1].errorbar(mid_v, v, e, fmt="o-", ms=3, color=c, label=name)
-        if P_ref is not None:
-            pt0, phi0 = P_ref[name]
-            ax[0].semilogy(mid, np.histogram(pt0, _FINE, density=True)[0], ":", color=c)
-            ax[1].plot(mid_v, v2_in_bins(pt0, phi0, _FINE_V)[0], ":", color=c)
-    ax[0].set_xlabel(r"$p_T$ [GeV/c]"); ax[0].set_ylabel(r"normalised $dN/dp_T$"); ax[0].legend()
-    ax[1].set_xlabel(r"$p_T$ [GeV/c]"); ax[1].set_ylabel(r"$v_2(p_T)$"); ax[1].legend()
-    w = 0.25
-    for k, (name, (pt, phi)) in enumerate(P.items()):
-        v, e = v2_in_bins(pt, phi, PT_EDGES)
-        ax[2].bar(np.arange(4) + (k - 1) * w, v, w, yerr=e, color=COLORS[name], label=name)
-    ax[2].set_xticks(range(4)); ax[2].set_xticklabels([f"{a}-{b}" for a, b in zip(PT_EDGES[:-1], PT_EDGES[1:])])
-    ax[2].set_xlabel(r"$p_T$ interval [GeV/c]"); ax[2].set_ylabel(r"$v_2$ integrated in interval")
-    if title:
-        fig.suptitle(title)
-    plt.tight_layout(); plt.show()
-
-    print(f"{'':8s} <pT>   |" + "".join(f" v2 {a}-{b}  " for a, b in zip(PT_EDGES[:-1], PT_EDGES[1:])))
-    for label, Q in (("this setting", P), ("reference (dotted)", P_ref)):
-        if Q is None:
-            continue
-        print(label)
-        for name, (pt, phi) in Q.items():
-            v, _ = v2_in_bins(pt, phi, PT_EDGES)
-            print(f"  {name:7s} {pt.mean():.3f}  |" + "".join(f"   {x:6.3f}   " for x in v))
