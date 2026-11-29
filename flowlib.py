@@ -1,4 +1,4 @@
-"""flowlib.py - helper functions for the flow notebook (numpy + matplotlib only).
+"""flowlib.py - helper functions for the flow notebooks (numpy + matplotlib only).
 
 Students: you are welcome to read this file, but it contains the (lightly encoded) answers
 to the "unknown sample" exercises - try the exercises first!
@@ -11,8 +11,17 @@ _RNG = np.random.default_rng()
 SPECIES = {"pion": 0.13957, "kaon": 0.49368, "proton": 0.93827}      # masses [GeV]
 COLORS = {"pion": "C0", "kaon": "C1", "proton": "C2"}
 
+# Default toy-event settings (Pb-Pb-like: ~10000 particles per event, flow v2 = 0.1)
+MULT = 10000          # mean number of particles per event
+V2_FLOW = 0.10        # v2 used whenever a sample "has flow"
+JET_SIZE = 25         # particles per jet (near side) - the away-side jet has the same number
+JET_WIDTH = 0.05      # Gaussian width [rad] of the near-side jet in phi
+AWAY_WIDTH = 0.08     # Gaussian width [rad] of the away-side jet (a bit wider: acoplanarity)
+FRAC_NF = 0.30        # fraction of particles that belong to dijets (deliberately exaggerated)
+
+
 # =====================================================================================
-#  Part 1-3: azimuthal-angle toy events
+#  Parts 0-3: azimuthal-angle toy events
 # =====================================================================================
 def sample_phi(n, vn, psi, rng=_RNG):
     """n angles from dN/dphi ~ 1 + 2 sum_n v_n cos(n (phi - Psi_n))   (accept-reject).
@@ -20,48 +29,46 @@ def sample_phi(n, vn, psi, rng=_RNG):
     out = np.empty(0)
     vmax = 1 + 2 * sum(abs(v) for v in vn.values())
     while out.size < n:
-        phi = rng.uniform(-np.pi, np.pi, 2 * n + 10)
+        phi = rng.uniform(-np.pi, np.pi, int(1.3 * n) + 10)
         w = 1 + 2 * sum(v * np.cos(k * (phi - psi[k])) for k, v in vn.items())
         out = np.concatenate([out, phi[rng.uniform(0, vmax, phi.size) < w]])
     return out[:n]
 
 
-def toy_event(mult=300, vn=None, nonflow="none", frac_nf=0.15, fluct=0.0, rng=_RNG, poisson=True):
+def toy_event(mult=MULT, vn=None, nonflow="none", frac_nf=FRAC_NF, rng=_RNG, jet_size=JET_SIZE,
+              jet_width=JET_WIDTH, away_width=AWAY_WIDTH):
     """One toy event -> array of phi in (-pi, pi].
-    mult     : mean number of particles (Poisson fluctuating if poisson=True)
+    mult     : mean number of particles (Poisson fluctuating)
     vn       : flow coefficients {2: v2, 3: v3, 4: v4}; each harmonic gets its own random plane Psi_n
-    nonflow  : 'none' | 'pairs' (close-by pairs, like resonance decays) | 'dijet' (clusters, back-to-back)
-    frac_nf  : fraction of the particles that belong to non-flow clusters
-    fluct    : relative event-by-event fluctuation of v_n (0 = every event has exactly v_n)"""
-    M = rng.poisson(mult) if poisson else int(mult)
-    n_nf = int(round(frac_nf * M)) if nonflow != "none" else 0
-    n_bulk = M - n_nf
+    nonflow  : 'none' | 'dijet'
+               dijet = back-to-back pairs of narrow jets, jet_size particles each, near side around the
+               jet axis and away side around axis + pi.  The jet axes follow the same flow pattern as the
+               bulk particles (jets 'flow' too), so the non-flow correlation is ADDED on top of the flow.
+    frac_nf  : fraction of the particles that belong to dijets"""
+    M = rng.poisson(mult)
     vn = {k: v for k, v in (vn or {}).items() if v != 0}
-    if vn:
-        if fluct > 0:
-            vn = {k: max(0.0, v * (1 + fluct * rng.normal())) for k, v in vn.items()}
-        psi = {k: rng.uniform(-np.pi, np.pi) for k in vn}
-        phi = sample_phi(n_bulk, vn, psi, rng)
-    else:
-        phi = rng.uniform(-np.pi, np.pi, n_bulk)
-    if nonflow == "pairs":                       # pairs separated by ~0.3 rad
-        a = rng.uniform(-np.pi, np.pi, n_nf // 2)
-        phi = np.concatenate([phi, a, a + rng.normal(0, 0.3, a.size)])
-    elif nonflow == "dijet":                     # ~10 particles per dijet: 5 near side, 5 away side
-        njet = rng.poisson(n_nf / 10)
-        p0 = rng.uniform(-np.pi, np.pi, njet)
-        near = (p0[:, None] + rng.normal(0, 0.3, (njet, 5))).ravel()
-        away = (p0[:, None] + np.pi + rng.normal(0, 0.4, (njet, 5))).ravel()
+    psi = {k: rng.uniform(-np.pi, np.pi) for k in vn}
+    draw = (lambda n: sample_phi(n, vn, psi, rng)) if vn else (lambda n: rng.uniform(-np.pi, np.pi, n))
+    njet = 0
+    if nonflow == "dijet" and frac_nf > 0:
+        njet = min(rng.poisson(frac_nf * M / (2 * jet_size)), M // (2 * jet_size))
+    elif nonflow not in ("none", "dijet"):
+        raise ValueError("nonflow must be 'none' or 'dijet'")
+    phi = draw(M - 2 * jet_size * njet)
+    if njet:
+        axis = draw(njet)
+        near = (axis[:, None] + rng.normal(0, jet_width, (njet, jet_size))).ravel()
+        away = (axis[:, None] + np.pi + rng.normal(0, away_width, (njet, jet_size))).ravel()
         phi = np.concatenate([phi, near, away])
     return np.angle(np.exp(1j * phi))
 
 
-def make_sample(nev=3000, mult=300, v2=0.0, v3=0.0, v4=0.0, nonflow="none", frac_nf=0.15,
-                fluct=0.0, seed=None):
-    """A list of nev toy events."""
+def make_sample(nev=500, mult=MULT, v2=0.0, v3=0.0, v4=0.0, nonflow="none", frac_nf=FRAC_NF,
+                seed=None, **jet):
+    """A list of nev toy events (extra keywords jet_size, jet_width, away_width go to toy_event)."""
     rng = np.random.default_rng(seed) if seed is not None else _RNG
     vn = {2: v2, 3: v3, 4: v4}
-    return [toy_event(mult, vn, nonflow, frac_nf, fluct, rng) for _ in range(nev)]
+    return [toy_event(mult, vn, nonflow, frac_nf, rng, **jet) for _ in range(nev)]
 
 
 # ------------------------------------------------------------------ observables
@@ -70,63 +77,51 @@ def qvec(phi, n):
     return np.sum(np.exp(1j * n * phi))
 
 
-def vn_obs(events, n=2):
-    """Naive 'observed' v_n = < |Q_n| / M >.  NOT unbiased: even for isotropic events it is > 0 (~ 1/sqrt(M))."""
-    return np.mean([abs(qvec(e, n)) / e.size for e in events])
+def vn2_err(events, n=2):
+    """v_n{2} from the 2-particle cumulant <<cos n(phi1-phi2)>> (all pairs, Q-vector method) and its
+    statistical error (from the event-by-event spread).  A cumulant that is negative or less than
+    2 standard deviations above zero (= consistent with zero, or anti-correlation) gives v_n{2} = 0."""
+    M = np.array([e.size for e in events], float)
+    num = np.array([abs(qvec(e, n)) ** 2 for e in events]) - M
+    den = M * (M - 1)
+    c2 = num.sum() / den.sum()
+    dc2 = np.std(num / den, ddof=1) / np.sqrt(len(events))
+    if c2 <= 2 * dc2:                    # not significantly above zero -> quote 0
+        return 0.0, np.sqrt(max(c2, 0) + dc2)
+    v = np.sqrt(c2)
+    return v, min(dc2 / (2 * v), np.sqrt(dc2))
 
 
 def vn_2pc(events, n=2):
-    """v_n{2} from the 2-particle cumulant  <<cos n(phi1-phi2)>>  (all pairs, Q-vector method).
-    Returns nan if the cumulant is negative (can only happen by statistical noise or anti-correlation)."""
-    num = sum(abs(qvec(e, n)) ** 2 - e.size for e in events)
-    den = sum(e.size * (e.size - 1) for e in events)
-    c2 = num / den
-    return np.sqrt(c2) if c2 > 0 else np.nan
-
-
-def vn_4pc(events, n=2):
-    """v_n{4} from the 4-particle cumulant c_n{4} = <4> - 2 <2>^2 (Borghini, Dinh, Ollitrault).
-    Returns nan when -c_n{4} < 0.  Strongly suppresses non-flow, but the 4th root amplifies noise."""
-    s2 = s4 = w2 = w4 = 0.0
-    for e in events:
-        M = e.size
-        if M < 4:
-            continue
-        Qn, Q2n = qvec(e, n), qvec(e, 2 * n)
-        two = abs(Qn) ** 2 - M
-        four = (abs(Qn) ** 4 + abs(Q2n) ** 2 - 2 * (Q2n * np.conj(Qn) ** 2).real
-                - 4 * (M - 2) * abs(Qn) ** 2 + 2 * M * (M - 3))
-        s2 += two; w2 += M * (M - 1)
-        s4 += four; w4 += M * (M - 1) * (M - 2) * (M - 3)
-    c4 = s4 / w4 - 2 * (s2 / w2) ** 2
-    return (-c4) ** 0.25 if c4 < 0 else np.nan
-
-
-def _fmt(x):
-    return "   n/a  " if not np.isfinite(x) else f"{x:8.4f}"
+    """v_n{2} (0 if the 2-particle cumulant is negative)."""
+    return vn2_err(events, n)[0]
 
 
 def summary(events, name="", harmonics=(2, 3), show_mult=True):
-    """Print the standard table: <M>, naive v_n, v_n{2}, v_n{4}."""
-    head = f"--- {name} ---" if name else "---"
-    print(head + (f"   <M> = {np.mean([e.size for e in events]):.0f}, {len(events)} events" if show_mult else ""))
-    print("       naive <|Qn|/M>    vn{2}     vn{4}")
+    """Print v_n{2}, one harmonic per line."""
+    info = f"{len(events)} events" + (f", <M> = {np.mean([e.size for e in events]):.0f}" if show_mult else "")
+    print(f"--- {name} ---   ({info})" if name else f"--- ({info})")
     for n in harmonics:
-        print(f"  n={n}   {_fmt(vn_obs(events, n))}      {_fmt(vn_2pc(events, n))}  {_fmt(vn_4pc(events, n))}")
-    print("  (n/a = cumulant is negative, i.e. consistent with zero)")
+        v, dv = vn2_err(events, n)
+        print(f"   v{n}{{2}} = {v:.4f} +- {dv:.4f}")
 
 
 # -------------------------------------------------------------- delta-phi, Fourier fit
+DPHI_LO = -np.pi / 2          # Delta-phi axis runs from -pi/2 to 3pi/2: near side left, away side right
+
+
 def dphi_counts(events, nphi=180):
     """Pair counts vs Delta phi, event by event, using all events and all pairs.
     Each event's phi histogram h (nphi bins) is auto-correlated (via FFT): the number of ordered pairs
-    with lag k is  sum_i h_i h_{i+k}  (self-pairs removed).  Returns an array (nev, nphi), lag order -pi..pi."""
+    with lag k is  sum_i h_i h_{i+k}  (self-pairs removed).
+    Returns (array (nev, nphi), bin centres), the centres running from -pi/2 to 3pi/2."""
     H = np.stack([np.histogram(e, nphi, range=(-np.pi, np.pi))[0] for e in events]).astype(float)
     C = np.fft.irfft(np.abs(np.fft.rfft(H, axis=1)) ** 2, n=nphi, axis=1)
     C[:, 0] -= H.sum(axis=1)
-    k = np.arange(nphi); k = np.where(k >= nphi // 2, k - nphi, k)
-    order = np.argsort(k)
-    return C[:, order], k[order] * 2 * np.pi / nphi
+    lag = np.arange(nphi) * 2 * np.pi / nphi
+    lag = np.where(lag >= DPHI_LO + 2 * np.pi - 1e-9, lag - 2 * np.pi, lag)
+    order = np.argsort(lag)
+    return C[:, order], lag[order]
 
 
 def dphi_hist(events, nphi=180):
@@ -135,25 +130,12 @@ def dphi_hist(events, nphi=180):
     return centers, C.sum(axis=0)
 
 
-def fit_dphi(centers, counts, nmax=6):
+def fit_dphi(centers, counts, nmax=4):
     """Least-squares Fourier fit  counts = A [1 + 2 sum_n V_n cos(n dphi)].
-    Returns V (index n-1 -> V_n), the pair-counting error of V (an UNDERESTIMATE of the true
-    uncertainty, since pairs are correlated), and A.  For pure flow  V_n = v_n^2."""
+    Returns V (index n-1 -> V_n) and A.  For pure flow  V_n = v_n^2."""
     X = np.column_stack([np.ones_like(centers)] + [2 * np.cos(n * centers) for n in range(1, nmax + 1)])
-    w = 1 / np.sqrt(np.maximum(counts, 1))
-    cov = np.linalg.inv((X * w[:, None] ** 2).T @ X)
-    c = cov @ (X * w[:, None] ** 2).T @ counts
-    return c[1:] / c[0], np.sqrt(np.diag(cov))[1:] / c[0], c[0]
-
-
-def fit_dphi_events(events, nmax=6, nsub=10, nphi=180):
-    """Fourier fit of the Delta-phi distribution with a realistic error: the events are split into
-    nsub sub-samples, the error is the spread of the fitted V_n between them divided by sqrt(nsub)."""
-    C, centers = dphi_counts(events, nphi)
-    V, _, A = fit_dphi(centers, C.sum(axis=0), nmax)
-    parts = np.array_split(np.arange(len(events)), nsub)
-    Vs = np.array([fit_dphi(centers, C[p].sum(axis=0), nmax)[0] for p in parts])
-    return V, Vs.std(axis=0, ddof=1) / np.sqrt(nsub), A, centers, C.sum(axis=0)
+    c = np.linalg.lstsq(X, counts, rcond=None)[0]
+    return c[1:] / c[0], c[0]
 
 
 def fourier_curve(x, Vs, A=1.0):
@@ -161,46 +143,121 @@ def fourier_curve(x, Vs, A=1.0):
     return A * (1 + 2 * sum(V * np.cos((n + 1) * x) for n, V in enumerate(Vs)))
 
 
-def event_fourier(phi, nmax=4):
-    """Fourier coefficients of one event: returns list of (v_n^obs, Psi_n^obs) from the Q-vectors."""
-    return [(abs(qvec(phi, n)) / phi.size, np.angle(qvec(phi, n)) / n) for n in range(1, nmax + 1)]
-
-
 # ----------------------------------------------------------------------- plotting
-def plot_sample(events, name="", nsingle=3, nbins=24):
-    """Single-event phi distributions (with Q-vector Fourier curve) and the average over all events."""
-    fig, ax = plt.subplots(1, nsingle + 1, figsize=(4 * (nsingle + 1), 3.2))
-    x = np.linspace(-np.pi, np.pi, 300)
-    for k in range(nsingle):
-        phi = events[k]; N = phi.size
-        ax[k].hist(phi, nbins, range=(-np.pi, np.pi), histtype="step", lw=1.5)
-        co = event_fourier(phi, 4)
-        ax[k].plot(x, N / nbins * (1 + 2 * sum(v * np.cos((n + 1) * (x - p)) for n, (v, p) in enumerate(co))),
-                   "k--", lw=1, label="Fourier (n<=4)")
-        ax[k].set_title(f"{name} event {k} (N={N})", fontsize=9); ax[k].set_xlabel(r"$\varphi$")
-    ax[0].legend(fontsize=7)
-    ax[-1].hist(np.concatenate(events), nbins, range=(-np.pi, np.pi), histtype="step", lw=1.5, color="C3")
-    ax[-1].set_ylim(0); ax[-1].set_title(f"{name}: sum of {len(events)} events", fontsize=9)
-    ax[-1].set_xlabel(r"$\varphi$")
+NBINS = 36                    # bins for the phi histograms
+
+
+def _single(ax, phi, title, fourier_nmax=0):
+    """phi histogram of one event (optionally with its Fourier decomposition from the Q-vectors)."""
+    ax.hist(phi, NBINS, range=(-np.pi, np.pi), histtype="step", lw=1.5)
+    if fourier_nmax:
+        x = np.linspace(-np.pi, np.pi, 300)
+        y = 1 + 2 * sum(abs(qvec(phi, n)) / phi.size * np.cos(n * x - np.angle(qvec(phi, n)))
+                        for n in range(1, fourier_nmax + 1))
+        ax.plot(x, phi.size / NBINS * y, "k--", lw=1, label=f"Fourier, n<={fourier_nmax}")
+        ax.legend(fontsize=7, loc="lower right")
+    ax.set_ylim(0)
+    ax.set_xlim(-np.pi, np.pi); _pi_ticks(ax, -np.pi, np.pi)
+    ax.set_title(title, fontsize=9); ax.set_xlabel(r"$\varphi$"); ax.set_ylabel("particles", fontsize=8)
+
+
+def _average(ax, events, title):
+    ax.hist(np.concatenate(events), NBINS, range=(-np.pi, np.pi), histtype="step", lw=1.5, color="C3")
+    ax.set_ylim(0); ax.set_xlim(-np.pi, np.pi); _pi_ticks(ax, -np.pi, np.pi)
+    ax.set_title(title, fontsize=9); ax.set_xlabel(r"$\varphi$"); ax.set_ylabel("particles", fontsize=8)
+
+
+def _pi_ticks(ax, lo, hi):
+    labels = {-1.0: r"$-\pi$", -0.5: r"$-\pi/2$", 0.0: "0", 0.5: r"$\pi/2$", 1.0: r"$\pi$", 1.5: r"$3\pi/2$"}
+    t = [k for k in labels if lo / np.pi - 1e-9 <= k <= hi / np.pi + 1e-9]
+    ax.set_xticks([k * np.pi for k in t]); ax.set_xticklabels([labels[k] for k in t])
+
+
+def _dphi(ax, events, title, nmax=4, fit=True, box=False, ylim=None):
+    """Delta-phi distribution (normalised to its mean) with optional Fourier fit and result box.
+    Returns fitted V_n and the (min, max) of the data."""
+    c, h = dphi_hist(events)
+    V, A = fit_dphi(c, h, nmax)
+    mean = h.mean(); y = h / mean
+    ax.plot(c, y, "o", ms=2.5, label="pairs")
+    if fit:
+        xf = np.linspace(c[0], c[-1], 400)
+        ax.plot(xf, fourier_curve(xf, V, A) / mean, "r-", lw=1.2, label=f"Fourier fit, n<={nmax}")
+    if ylim is None:                      # zoomed: the correlation is a % effect on top of a flat background
+        lo, hi = y.min(), y.max()
+        r = max(hi - lo, 0.004)
+        mid = 0.5 * (hi + lo)
+        ylim = (mid - 0.6 * r, mid + (1.2 if box else 0.75) * r)
+    ax.set_ylim(*ylim)
+    ax.set_xlim(DPHI_LO, DPHI_LO + 2 * np.pi); _pi_ticks(ax, DPHI_LO, DPHI_LO + 2 * np.pi)
+    ax.set_xlabel(r"$\Delta\varphi = \varphi_1-\varphi_2$"); ax.set_ylabel("pairs / mean (zoomed)", fontsize=8)
+    ax.set_title(title, fontsize=9); ax.legend(fontsize=7, loc="upper left")
+    if box:
+        lines = ["Fourier fit:"]
+        for n in range(1, nmax + 1):
+            s = f"  sqrt = {np.sqrt(V[n - 1]):.4f}" if V[n - 1] >= 2e-5 else ""
+            lines.append(f"V{n}\u0394 = {V[n - 1]:+.5f}{s}")
+        ax.text(0.62, 0.97, "\n".join(lines), transform=ax.transAxes, ha="left", va="top", fontsize=7.5,
+                family="monospace", bbox=dict(boxstyle="round", fc="white", ec="0.6", alpha=0.9))
+    return V, (y.min(), y.max())
+
+
+def plot_single_events(events, n=3, name=""):
+    """phi distributions of the first n events."""
+    fig, ax = plt.subplots(1, n, figsize=(4.3 * n, 3.3), squeeze=False)
+    for k in range(n):
+        _single(ax[0, k], events[k], f"{name} event {k + 1}  (N = {events[k].size})")
     plt.tight_layout(); plt.show()
 
 
-def plot_dphi(events, name="", nmax=4, ax=None):
-    """Pair distribution in Delta phi with Fourier fit; returns fitted V_n and its error."""
-    V, dV, A, c, h = fit_dphi_events(events, nmax)
-    own = ax is None
-    if own:
-        fig, ax = plt.subplots(figsize=(4.5, 3.2))
-    mean = h.mean()
-    ax.plot(c, h / mean, "o", ms=2.5, label="pairs")
-    ax.plot(c, fourier_curve(c, V, A) / mean, "r-", lw=1.2, label=f"Fourier fit n<={nmax}")
-    m = max(1.3 * np.max(np.abs(h / mean - 1)), 0.002)
-    ax.set_ylim(1 - m, 1 + m)                       # zoomed: the correlation is a % effect on top of a flat background
-    ax.set_xlabel(r"$\Delta\varphi$"); ax.set_ylabel("pairs / mean (zoomed)", fontsize=8)
-    ax.set_title(name, fontsize=9); ax.legend(fontsize=7)
-    if own:
-        plt.tight_layout(); plt.show()
-    return V, dV
+def plot_average(events, name=""):
+    """phi distribution summed over all events."""
+    fig, ax = plt.subplots(figsize=(4.5, 3.3))
+    _average(ax, events, f"{name} sum of {len(events)} events")
+    plt.tight_layout(); plt.show()
+
+
+def plot_dphi(events, name="", nmax=4):
+    """Delta-phi distribution of all pairs with Fourier fit and the fitted coefficients."""
+    fig, ax = plt.subplots(figsize=(6, 3.8))
+    V, _ = _dphi(ax, events, name, nmax=nmax, box=True)
+    plt.tight_layout(); plt.show()
+    return V
+
+
+def compare_samples(samples, nmax=4):
+    """One row per sample: one single event, the sum of all events, the Delta-phi distribution
+    (same vertical scale for all samples).  Then v2{2} for every sample."""
+    names = list(samples)
+    fig, ax = plt.subplots(len(names), 3, figsize=(14, 3.2 * len(names)), squeeze=False)
+    ranges = []
+    for i, name in enumerate(names):
+        ev = samples[name]
+        _single(ax[i, 0], ev[0], f"sample {name}: one event  (N = {ev[0].size})")
+        _average(ax[i, 1], ev, f"sample {name}: sum of {len(ev)} events")
+        ranges.append(_dphi(ax[i, 2], ev, f"sample {name}: pairs", nmax=nmax)[1])
+    lo, hi = min(r[0] for r in ranges), max(r[1] for r in ranges)
+    for i in range(len(names)):
+        ax[i, 2].set_ylim(lo - 0.1 * (hi - lo), hi + 0.25 * (hi - lo))
+    plt.tight_layout(); plt.show()
+    for name in names:
+        summary(samples[name], f"sample {name}", harmonics=(2,))
+
+
+def centrality_summary(samples):
+    """v2{2} and v3{2} printout and the v3{2} vs v2{2} plot, in one go."""
+    res = {}
+    for name, ev in samples.items():
+        summary(ev, f"sample {name}", harmonics=(2, 3), show_mult=False)
+        res[name] = (vn2_err(ev, 2), vn2_err(ev, 3))
+    fig, ax = plt.subplots(figsize=(5, 4.3))
+    for name, ((v2, e2), (v3, e3)) in res.items():
+        ax.errorbar(v2, v3, xerr=e2, yerr=e3, fmt="o", ms=10, label=name)
+        ax.annotate(f"  {name}", (v2, v3), fontsize=12)
+    top = max(max(a[0], b[0]) for a, b in res.values()) * 1.15
+    ax.plot([0, top], [0, top], "k:", lw=1, label="v3 = v2")
+    ax.set_xlabel("v2{2}"); ax.set_ylabel("v3{2}"); ax.set_xlim(0, top); ax.set_ylim(0, top)
+    ax.legend(); plt.tight_layout(); plt.show()
 
 
 # =====================================================================================
@@ -209,30 +266,32 @@ def plot_dphi(events, name="", nmax=4, ax=None):
 def _enc(d):  return base64.b64encode(json.dumps(d).encode()).decode()
 def _dec(s):  return json.loads(base64.b64decode(s).decode())
 
-_PART1_SOL = "eyJBIjogImZsb3crZGlqZXQiLCAiQiI6ICJpc290cm9waWMiLCAiQyI6ICJmbG93IiwgIkQiOiAiaXNvdHJvcGljK2RpamV0In0="
+_PART1_SOL = "eyJBIjogImZsb3crZGlqZXQiLCAiQiI6ICJpc290cm9waWMiLCAiQyI6ICJmbG93In0="
 _PART3_SOL = "eyJYIjogInBlcmlwaGVyYWwgKDYwLTcwJSkiLCAiWSI6ICJjZW50cmFsICgwLTUlKSIsICJaIjogIm1pZC1jZW50cmFsICgzMC00MCUpIn0="
 
 _P1_CONFIG = {   # label -> kwargs for make_sample
-    "isotropic":        dict(),
-    "isotropic+dijet":  dict(nonflow="dijet", frac_nf=0.20),
-    "flow":             dict(v2=0.06),
-    "flow+dijet":       dict(v2=0.06, nonflow="dijet", frac_nf=0.20),
+    "isotropic":   dict(),
+    "flow":        dict(v2=V2_FLOW),
+    "flow+dijet":  dict(v2=V2_FLOW, nonflow="dijet"),
+}
+
+_P3_CONFIG = {
+    "peripheral (60-70%)":  dict(mult=500,   v2=0.070, v3=0.015, nonflow="dijet", frac_nf=0.2, jet_size=10),
+    "central (0-5%)":       dict(mult=10000, v2=0.035, v3=0.028, v4=0.012),
+    "mid-central (30-40%)": dict(mult=2600,  v2=0.100, v3=0.035, v4=0.018),
 }
 
 
-def unknown_samples_part1(nev=4000, mult=300):
-    """Four samples named A-D (assignment hidden)."""
+def unknown_samples_part1(nev=500):
+    """Three samples named A-C (assignment hidden)."""
     sol = _dec(_PART1_SOL)
-    return {k: make_sample(nev, mult, seed=100 + i, **_P1_CONFIG[v]) for i, (k, v) in enumerate(sol.items())}
+    return {k: make_sample(nev, seed=100 + i, **_P1_CONFIG[v]) for i, (k, v) in enumerate(sol.items())}
 
 
-def unknown_samples_part3(nev=4000):
+def unknown_samples_part3(nev=500):
     """Three Pb-Pb-like samples X, Y, Z of different centrality (assignment hidden)."""
-    cfg = {"peripheral (60-70%)":  dict(mult=80,  v2=0.04, v3=0.010, nonflow="dijet", frac_nf=0.06),
-           "central (0-5%)":       dict(mult=700, v2=0.030, v3=0.026, v4=0.01),
-           "mid-central (30-40%)": dict(mult=300, v2=0.090, v3=0.030, v4=0.015)}
     sol = _dec(_PART3_SOL)
-    return {k: make_sample(nev, seed=200 + i, **cfg[v]) for i, (k, v) in enumerate(sol.items())}
+    return {k: make_sample(nev, seed=200 + i, **_P3_CONFIG[v]) for i, (k, v) in enumerate(sol.items())}
 
 
 def check(part, answers):
@@ -248,7 +307,8 @@ def reveal(part):
     for k, v in sol.items():
         print(f"  {k}: {v}")
     if part == 1:
-        print("\n  Input: flow = v2 of 0.06; dijet = 20% of particles in 5+5 clusters")
+        print(f"\n  Input: flow = v2 of {V2_FLOW}; dijet = {FRAC_NF:.0%} of particles in jets of "
+              f"{JET_SIZE}+{JET_SIZE} particles (jets also flow)")
 
 
 # =====================================================================================
@@ -340,37 +400,20 @@ def blastwave_particles(n=400_000, T=0.15, rho0=0.8, rho2=0.15, seed=2):
 # =====================================================================================
 #  Ready-made plots used by notebooks 2 and 4 (students only change the settings)
 # =====================================================================================
-def explore(v2=0.10, v3=0.05, v4=0.0, mult=1000, nonflow="none", frac_nf=0.15, fluct=0.0,
-            nev=1000, nmax=4, seed=1):
-    """Generate events with the given settings and plot: one event + Fourier decomposition, the average over
-    events, the Delta-phi distribution of pairs with a Fourier fit, and fitted V_n vs input v_n^2."""
-    events = make_sample(nev, mult, v2, v3, v4, nonflow, frac_nf, fluct, seed=seed)
-    fig, ax = plt.subplots(1, 4, figsize=(17, 3.5))
-    x = np.linspace(-np.pi, np.pi, 300)
-
-    phi = events[0]; N = phi.size
-    ax[0].hist(phi, 24, range=(-np.pi, np.pi), histtype="step", lw=1.5)
-    co = event_fourier(phi, nmax)
-    ax[0].plot(x, N / 24 * (1 + 2 * sum(v * np.cos((n + 1) * (x - p)) for n, (v, p) in enumerate(co))), "k--", lw=1)
-    ax[0].set_title(f"one event (N={N})", fontsize=9); ax[0].set_xlabel(r"$\varphi$")
-
-    ax[1].hist(np.concatenate(events), 24, range=(-np.pi, np.pi), histtype="step", lw=1.5, color="C3")
-    ax[1].set_ylim(0); ax[1].set_title(f"sum of {nev} events", fontsize=9); ax[1].set_xlabel(r"$\varphi$")
-
-    V, dV = plot_dphi(events, "pairs", nmax=nmax, ax=ax[2])
-
-    vin = np.array([0, v2, v3, v4, 0, 0][:nmax]) ** 2
-    ns = np.arange(1, nmax + 1)
-    ax[3].bar(ns - 0.2, vin, 0.4, label=r"input $v_n^2$")
-    ax[3].bar(ns + 0.2, V[:nmax], 0.4, yerr=dV[:nmax], label=r"fit $V_{n\Delta}$")
-    ax[3].set_xticks(ns); ax[3].set_xlabel("n"); ax[3].legend(fontsize=8)
+def explore(v2=0.10, v3=0.05, v4=0.0, mult=MULT, nonflow="none", frac_nf=FRAC_NF, nev=500, nmax=4, seed=1):
+    """Generate events with the given settings and show: one event with its Fourier decomposition,
+    the sum over events, the Delta-phi distribution of pairs with Fourier fit and fit result.
+    Then print v_n{2}, one harmonic per line."""
+    events = make_sample(nev, mult, v2, v3, v4, nonflow, frac_nf, seed=seed)
+    fig, ax = plt.subplots(1, 3, figsize=(16, 3.9), gridspec_kw=dict(width_ratios=[1, 1, 1.35]))
+    _single(ax[0], events[0], f"one event (N = {events[0].size})", fourier_nmax=nmax)
+    _average(ax[1], events, f"sum of {nev} events")
+    _dphi(ax[2], events, "pairs in the same event", nmax=nmax, box=True)
     plt.tight_layout(); plt.show()
-
-    print(" n   input v_n   input v_n^2   fitted V_n(Dphi)      sqrt(V_n) = v_n{2}")
-    for n in ns:
-        vi = [0, v2, v3, v4][n - 1] if n <= 4 else 0
-        s = f"{np.sqrt(V[n - 1]):.4f}" if V[n - 1] > 0 else "  n/a "
-        print(f" {n}    {vi:6.3f}     {vi ** 2:9.5f}     {V[n - 1]:9.5f} +- {dV[n - 1]:.5f}      {s}")
+    print(f"Two-particle cumulants ({nev} events, <M> = {np.mean([e.size for e in events]):.0f}):")
+    for n, vin in ((2, v2), (3, v3), (4, v4)):
+        v, dv = vn2_err(events, n)
+        print(f"   v{n}{{2}} = {v:.4f} +- {dv:.4f}      (SETTINGS: V{n} = {vin})")
     return events
 
 
