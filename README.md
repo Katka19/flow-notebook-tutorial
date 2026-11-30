@@ -25,8 +25,7 @@ Some details are therefore exaggerated or left out; when this matters, the noteb
 
 > **Browser:** Codespaces may not work well in **Safari**. Please use Chrome, Firefox or Edge.
 
-1. On the GitHub page of this repository, click the green **Code** button → **Codespaces** →
-   **Create codespace on main**.
+1. Click on the [Github Codespace button](https://codespaces.new/Katka19/flow-notebook-tutorial?quickstart=1)
 2. Wait until the codespace is ready. The first start takes a few minutes, because the needed Python
    packages are installed automatically.
 3. In the file list on the left, open the first notebook, `00_distributions.ipynb`.
