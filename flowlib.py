@@ -14,7 +14,7 @@ COLORS = {"pion": "C0", "kaon": "C1", "proton": "C2"}
 # Default toy-event settings
 MULT = 10000          # mean number of particles per event (Pb-Pb-like; Exercise 1 uses fewer, see _P1_MULT)
 V2_FLOW = 0.10        # v2 used whenever a sample "has flow"
-JET_SIZE = 10         # particles per jet (near side) - the away-side jet has the same number
+JET_SIZE = 15         # particles per jet (near side) - the away-side jet has the same number
 JET_WIDTH = 0.25      # Gaussian width [rad] of the near-side jet in phi
 AWAY_WIDTH = 0.45     # Gaussian width [rad] of the away-side jet (wider: acoplanarity, kT)
 FRAC_NF = 0.30        # fraction of particles that belong to dijets (exaggerated)
@@ -296,7 +296,7 @@ _PART3_SOL = "eyJYIjogInBlcmlwaGVyYWwgKDYwLTcwJSkiLCAiWSI6ICJjZW50cmFsICgwLTUlKS
 
 # Exercise 1: lower multiplicity than central Pb-Pb, so that non-flow (~1/M) is clearly visible.
 _P1_MULT = 700
-_P1_JET = dict(frac_nf=0.30, jet_size=15)
+_P1_JET = dict(frac_nf=FRAC_NF, jet_size=JET_SIZE)          # same jets as in the playground
 
 
 def _p1_config(label):
@@ -420,42 +420,34 @@ _LABEL = {"pion": r"$\pi$", "kaon": r"K", "proton": r"p"}
 
 def radial_flow(beta=0.55, T=0.12, rho2=0.13, ref_beta=None):
     """Blast-wave pions, kaons, protons.
-    Without ref_beta: (left) pT spectra, (right) v2(pT).
-    With ref_beta:    (left) pT spectra, (middle) spectra of each species with (solid) and without (dotted)
-                      radial flow, multiplied by factors so that the species are separated, (right) v2(pT)
-                      with the reference dotted.  Then a printout of <pT> and v2 at a few pT."""
+    Left:  invariant spectra 1/pT dN/dpT (each normalised to one particle, then multiplied by
+           pi x1, K x0.1, p x0.01 so that the species are separated, as in ALICE plots).
+    Right: v2(pT).
+    With ref_beta, the reference (e.g. without radial flow) is drawn dotted in both plots.
+    Then a printout of <pT> and v2 at a few pT."""
     cur = _species_curves(T, beta, rho2)
     ref = _species_curves(T, ref_beta, rho2) if ref_beta is not None else None
-    ncol = 2 if ref is None else 3
-    fig, ax = plt.subplots(1, ncol, figsize=(5.4 * ncol, 4.4))
-    a_sp, a_v2 = ax[0], ax[-1]
-    sel = _PT < 3.0
+    fig, (a_sp, a_v2) = plt.subplots(1, 2, figsize=(12, 4.6))
+    sel, v_sel = _PT < 3.0, _PT < 2.0
     for name in SPECIES:
         c = COLORS[name]
-        a_sp.semilogy(_PT[sel], cur[name]["dndpt"][sel], "-", color=c, label=name)
-        v_sel = _PT < 2.0
-        a_v2.plot(_PT[v_sel], cur[name]["v2"][v_sel], "-", color=c, label=name)
-        if ref is not None:
-            a_v2.plot(_PT[v_sel], ref[name]["v2"][v_sel], ":", color=c)
-            a_mid = ax[1]
-            for d, ls, lab in ((cur, "-", f"{_LABEL[name]}" + (rf" $\times${_SCALE[name]:g}" if _SCALE[name] != 1 else "")),
-                               (ref, ":", None)):
-                inv = d[name]["spec"] / _trapz(d[name]["spec"] * _PT, _PT)      # 1/pT dN/dpT, unit yield
-                a_mid.semilogy(_PT[sel], _SCALE[name] * inv[sel], ls, color=c, lw=1.8, label=lab)
-    a_sp.set_xlim(0, 3); a_sp.set_ylim(1e-3, 3)
-    a_sp.set_xlabel(r"$p_T$ [GeV/c]"); a_sp.set_ylabel(r"$dN/dp_T$  (normalised to 1)")
-    a_sp.set_title(rf"$p_T$ spectra, $\langle\beta_T\rangle$ = {beta}")
+        lab = _LABEL[name] + (rf" $\times${_SCALE[name]:g}" if _SCALE[name] != 1 else "")
+        for d, ls, l1, l2 in ((cur, "-", lab, name), (ref, ":", None, None)):
+            if d is None:
+                continue
+            inv = d[name]["spec"] / _trapz(d[name]["spec"] * _PT, _PT)          # 1/pT dN/dpT, one particle
+            a_sp.semilogy(_PT[sel], _SCALE[name] * inv[sel], ls, color=c, lw=1.8, label=l1)
+            a_v2.plot(_PT[v_sel], d[name]["v2"][v_sel], ls, color=c, lw=1.8, label=l2)
+    a_sp.set_xlim(0, 3); a_sp.set_ylim(1e-5, 30)
+    a_sp.set_xlabel(r"$p_T$ [GeV/c]"); a_sp.set_ylabel(r"$\frac{1}{p_T}\,\frac{dN}{dp_T}$  (normalised, scaled)")
+    a_sp.set_title(r"$p_T$ spectra")
     a_v2.axhline(0, color="0.7", lw=0.8); a_v2.set_xlim(0, 2)
     a_v2.set_xlabel(r"$p_T$ [GeV/c]"); a_v2.set_ylabel(r"$v_2(p_T)$"); a_v2.set_title("elliptic flow")
-    a_sp.legend(fontsize=10); a_v2.legend(fontsize=10)
+    a_sp.legend(fontsize=10, loc="upper right"); a_v2.legend(fontsize=10, loc="upper left")
+    t = rf"blast wave: T = {T} GeV, $\langle\beta_T\rangle$ = {beta}"
     if ref is not None:
-        a_mid = ax[1]
-        a_mid.set_xlim(0, 3); a_mid.set_ylim(1e-5, 30)
-        a_mid.set_xlabel(r"$p_T$ [GeV/c]"); a_mid.set_ylabel(r"$\frac{1}{p_T}\,\frac{dN}{dp_T}$  (normalised, scaled)")
-        a_mid.set_title(rf"solid: $\langle\beta_T\rangle$ = {beta},  dotted: $\langle\beta_T\rangle$ = {ref_beta}")
-        a_mid.legend(fontsize=10, loc="upper right")
-        a_v2.set_title(rf"elliptic flow (dotted: $\langle\beta_T\rangle$ = {ref_beta})")
-    fig.suptitle(rf"blast wave: T = {T} GeV, $\langle\beta_T\rangle$ = {beta}")
+        t = rf"blast wave: T = {T} GeV,  solid: $\langle\beta_T\rangle$ = {beta},  dotted: $\langle\beta_T\rangle$ = {ref_beta}"
+    fig.suptitle(t)
     plt.tight_layout(); plt.show()
 
     pts = (0.5, 1.0, 1.5, 2.0)
@@ -472,11 +464,11 @@ def radial_flow(beta=0.55, T=0.12, rho2=0.13, ref_beta=None):
 # =====================================================================================
 #  Ready-made plot used by notebook 2 (students only change the settings)
 # =====================================================================================
-def explore(v2=0.10, v3=0.05, v4=0.0, mult=MULT, nev=500, nmax=4, seed=1):
-    """Generate flow events with the given settings and show: one event with its Fourier decomposition,
+def explore(v2=0.10, v3=0.05, v4=0.0, mult=MULT, nonflow="none", nev=500, nmax=4, seed=2):
+    """Generate events with the given settings and show: one event with its Fourier decomposition,
     the sum over events, the Delta-phi distribution of pairs with Fourier fit and fit result.
-    Then print v_n{2}, one harmonic per line."""
-    events = make_sample(nev, mult, v2, v3, v4, seed=seed)
+    Then print v_n{2}, one harmonic per line.  nonflow = "none" or "dijet" (the same dijets as in Exercise 1)."""
+    events = make_sample(nev, mult, v2, v3, v4, nonflow=nonflow, seed=seed)
     fig, ax = plt.subplots(1, 3, figsize=(16, 3.9), gridspec_kw=dict(width_ratios=[1, 1, 1.35]))
     _single(ax[0], events[0], f"one event (N = {events[0].size})", fourier_nmax=nmax)
     _average(ax[1], events, f"sum of {nev} events")
